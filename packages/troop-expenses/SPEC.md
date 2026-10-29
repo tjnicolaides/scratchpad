@@ -4,8 +4,8 @@
 that shows the true cost of running the troop, including money nobody asks back.
 Reimbursement is a flag on the row, not the workflow.
 
-**Design rule:** everything the treasurer needs lives in one Google Sheet owned by a troop
-account. If the automation breaks, texts still sit in Twilio's log, emails in the inbox,
+**Design rule:** everything the treasurer needs lives in one Google Sheet owned by the chair's
+Google account and shared with the treasurer. If the automation breaks, texts still sit in Twilio's log, emails in the inbox,
 and the treasurer can type rows by hand. Nothing is lost; it just stops being automatic.
 
 ---
@@ -15,7 +15,7 @@ and the treasurer can type rows by hand. Nothing is lost; it just stops being au
 ```mermaid
 flowchart LR
   A[Adult's phone] -- "MMS: photo + caption" --> T[Twilio toll-free number]
-  A -. "email photo (backup door)" .-> G[receipts@ Google Group -> Gmail label]
+  A -. "email photo (backup door)" .-> G[you+troopreceipts@gmail.com -> Gmail label]
   T -- "webhook POST" --> W["Apps Script web app<br/>doPost: append to Inbox, return empty TwiML"]
   W --> I[(Sheet: Inbox tab<br/>raw message)]
   G --> P
@@ -44,7 +44,8 @@ That's fine for receipts and makes retries trivial (a failed row stays `queued`/
 - **Twilio MMS webhook** is the only option that meets "text one number, zero installs."
 - **Google Voice → email: rejected.** Tied to one person's account, MMS images forward
   unreliably, no API, and automating it is against GV's terms.
-- **Plain email-in** (a `receipts@` Google Group delivering to a label the script reads) costs
+- **Plain email-in** (a plus-address like `you+troopreceipts@gmail.com` that a Gmail filter
+  labels for the script to read) costs
   nothing, needs no registration, and handles PDFs/e-receipts naturally. It's good enough to
   *launch* with while SMS registration is pending, and worth keeping afterward for emailed
   receipts (Amazon, registration fees, etc.). It's not the main door: photo-to-email is more
@@ -54,11 +55,12 @@ That's fine for receipts and makes retries trivial (a failed row stays `queued`/
   - **Toll-free verification (chosen):** $2.15/mo number, no brand/campaign fees;
     approval typically takes days to a couple of weeks. Since Feb 17, 2026 every business
     type needs a business registration number (EIN) **except sole proprietor**. So:
-    - Troop has its own EIN → register as the troop (nonprofit). Best for handoff.
-    - No troop EIN → register as sole proprietor in the chair's name. No EIN needed; the
-      number is tied to you, and a successor would re-verify under their own name.
-    - Don't borrow the chartered org's EIN unless they agree: the name must match the
-      EIN's legal record, so the number would be registered as theirs.
+    - **Decided: sole proprietor in the chair's name** (the troop has no EIN). No EIN
+      needed; the number is tied to you, and a successor re-verifies under their own name.
+    - Don't borrow the chartered org's EIN: the name must match the EIN's legal record, so
+      the number would be registered as theirs.
+    - If the troop later gets its own EIN (e.g. for a bank account), re-verify the same
+      number as the troop. The number and everything built on it stay the same.
   - **A2P 10DLC (local number): not needed.** $1.15/mo number + ~$24.50 one-time (brand +
     $15 campaign vetting) + ~$1.50–2/mo campaign fee. Only worth it if toll-free
     verification is rejected.
@@ -257,9 +259,11 @@ them without editing formulas:
 
 ## 7. Phased build plan
 
-**Phase 0: accounts (day 1, mostly waiting).** Create the Sheet/Drive folder under the troop
-Google account. Twilio account (troop card), buy the toll-free number, **submit verification**.
-Anthropic API key with spend cap. `receipts@` group. Put secrets in Script Properties.
+**Phase 0: accounts (day 1, mostly waiting).** Create the Sheet in the chair's Google
+account and share it (Editor) with the treasurer. Twilio account, buy the toll-free number,
+**submit verification as sole proprietor**. Anthropic API key with a spend cap. Gmail filter
+for the `+troopreceipts` address. Put secrets in Script Properties. Step-by-step:
+`packages/troop-expenses/README.md`.
 
 **Phase 1: thin slice (one number → one photo → one row → one reply).** `doPost` appends to
 Inbox and returns empty TwiML. The trigger saves the image to Drive, writes an Expenses row
@@ -287,8 +291,11 @@ Rough effort: Phase 1 one evening; Phase 2 a weekend; Phases 3–4 an evening ea
 
 ## 8. Handoff / keeping it running
 
-- Everything is owned by a troop account, not a personal one: Sheet, Drive, script,
-  Twilio billing, Anthropic key. Credentials are in the troop's password manager.
+- For now everything lives in the chair's personal Google account, with the Sheet and
+  receipts folder shared to the treasurer. The script is part of the Sheet, so handing off
+  means: transfer ownership of the Sheet and Drive folder to the successor, have them run
+  *Expenses → Setup* once (triggers belong to whoever installs them), and re-verify the
+  Twilio number in their name. Twilio and Anthropic logins go in a shared password vault.
 - The README tab in the Sheet covers adding/removing a person, adding a trip, marking
   reimbursed, where the code is, and "if texts stop working, check Twilio → Monitor → Logs,
   then Extensions → Apps Script → Executions."
@@ -299,19 +306,17 @@ Rough effort: Phase 1 one evening; Phase 2 a weekend; Phases 3–4 an evening ea
 
 ---
 
-## 9. Blocking questions
+## 9. Decisions log (formerly blocking questions)
 
-1. **Toll-free registration identity.** Does the troop have its own EIN (often the one on
-   its bank account)? If yes, register as the troop. If no, register as sole proprietor in
-   your name. Toll-free works either way.
-2. **Which Google account owns this?** Is there a troop Workspace domain/account (e.g.
-   `treasurer@troopNNN.org`) to own the Sheet, script, and `receipts@` group, or would it
-   live in your personal Workspace for now?
-3. **Treasurer's books.** Does the treasurer already use budget line items (a spreadsheet,
-   QuickBooks, Scoutbook/TroopWebHost)? If so I'll map the categories 1:1 to those instead of
-   the starter set. Also: fiscal year Jan–Dec, or Sep–Aug?
-4. ~~Model~~ — decided: Haiku 4.5, with Sonnet 5 as a one-setting fallback if the Phase 2
-   test set shows misreads.
+1. **SMS registration:** toll-free, verified as a sole proprietor in the chair's name (no
+   troop EIN).
+2. **Google account:** the chair's own account owns the Sheet, script and Drive folder.
+   It's shared with the treasurer. See §8 for handoff.
+3. **Categories / fiscal year:** use the starter set in §D6 and a **Jan–Dec fiscal year**
+   for now. The fiscal-year start month is one cell on the Summary tab, and categories are
+   a dropdown list on the Categories tab, so either can change later without code.
+4. **Model:** Haiku 4.5, with Sonnet 5 as a one-setting fallback if the Phase 2 test set
+   shows misreads.
 
 Non-blocking, needed by Phase 4: the adult roster (name, mobile, email), the current trip list,
 and the troop number/treasurer contact for the reply copy.
