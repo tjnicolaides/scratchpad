@@ -47,7 +47,7 @@ flow in five places, which together are the product case:
 
 ## Gateway prototype
 
-`gateway.mjs` (280 lines, Node 22 with built-in SQLite, no dependencies)
+`gateway.mjs` (about 500 lines formatted, Node 22 with built-in SQLite, no dependencies)
 sits in front of Directus. The agent gets a gateway token and four MCP tools:
 `describe_model`, `get_entries`, `propose_changes` and `changeset_status`. No
 tool writes. Proposals are stored in the gateway with each item's value at
