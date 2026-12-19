@@ -222,6 +222,18 @@ begin
   return cs;
 end $$;
 
+-- Values in a field that the target changeset didn't write, which dropping the field would destroy.
+create function aod.later_values(target text, coll text, field text) returns int language plpgsql stable as $$
+declare n int;
+begin
+  execute format($q$
+    select count(*) from content.%I t where t.%I is not null and not exists (
+      select from aod.changes c where c.changeset_id = $1 and c.result = 'applied' and c.kind = 'update'
+        and c.item = t.id::text and c.patch->%L = to_jsonb(t.%I))$q$, coll, field, field, field)
+  into n using target;
+  return n;
+end $$;
+
 create function aod.propose_revert(target text) returns text
 language plpgsql security definer set search_path = aod, pg_temp as $$
 declare
@@ -237,7 +249,10 @@ begin
       when 'insert' then jsonb_build_object('kind', 'delete', 'collection', collection, 'item', item,
         'expected', patch, 'note', case when changed_fields(row_json(collection, item), patch) <> '{}' then 'edited after the original changeset applied' end)
       when 'delete' then jsonb_build_object('kind', 'insert', 'collection', collection, 'patch', base - 'rev')
-      when 'add_field' then jsonb_build_object('kind', 'drop_field', 'collection', collection, 'patch', patch)
+      when 'add_field' then jsonb_build_object('kind', 'drop_field', 'collection', collection, 'patch', patch,
+        'note', (select case when n = 1 then 'One value in this field came from a later change and would be deleted'
+                             when n > 1 then n || ' values in this field came from later changes and would be deleted' end
+                 from later_values(target, collection, patch->>'field') n))
     end as x
     from changes where changeset_id = target and result = 'applied'
   ) s where x is not null;

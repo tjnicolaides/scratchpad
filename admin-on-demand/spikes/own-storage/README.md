@@ -4,12 +4,12 @@ December 2026, Postgres 16. This runs the same flow as the
 [Directus spike](../directus/README.md), but on storage we control, to test
 the full-CMS pitch: "nothing changes without a changeset, schema included."
 The question is whether the four things the Directus gateway couldn't do
-become possible, and what they cost.
+become possible, what they cost, and how the screens feel.
 
-The rules are Postgres functions in `schema.sql` (255 lines). `server.mjs`
-(about 400 lines formatted) only exposes them: four MCP tools for the agent and a review
-page for people. It has no write privilege of its own, and connects to
-Postgres as whoever is acting.
+The rules are Postgres functions in `schema.sql`. `server.mjs` exposes them
+as four MCP tools for the agent and three screens for people, which
+`screens.mjs` renders with no model involved. The server has no write
+privilege of its own, and connects to Postgres as whoever is acting.
 
 | Role                  | Can do                                                                                                    |
 | --------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -23,43 +23,52 @@ The agent's changeset has 155 changes: add a `guests` field, add 14
 `people`, and fill `guests` on 140 episodes. It was proposed in one MCP call
 and applied in 13 ms.
 
-| Gateway couldn't do               | Here                                                                                                                                                                                                                                                                 | Proof                                         |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Atomic changes across collections | A schema change, 14 inserts and 115 updates applied in one transaction. A failing insert rolled back everything, including the new column.                                                                                                                           | `test.mjs` tests 3–5, `screens/01-review.png` |
-| Schema changes under review       | `add_field` and `drop_field` are kinds of change like any other. The agent's role can't run `alter table`. Removing a field is flagged "deletes data" and starts unchecked.                                                                                          | Tests 1–2, `screens/03-revert.png`            |
-| No direct writes, for people too  | The editor's own `update` is refused. `aod.edit` records it as a changeset with before and after values, decided by the editor.                                                                                                                                      | Test 8                                        |
-| Conflict check with no gap        | Apply locks each row, then compares its revision. An edit still open in another transaction makes the apply wait, and when that edit commits the apply fails. An edit made while the review page was open blocked the whole apply, and the reloaded page flagged it. | Test 7, `screens/02-conflict.png`             |
+| Gateway couldn't do               | Here                                                                                                                                                                                                                            | Proof                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Atomic changes across collections | A schema change, 14 inserts and 116 updates applied in one transaction. A failing insert rolled back everything, including the new column.                                                                                      | `test.mjs`, `screens/01-review.png`  |
+| Schema changes under review       | `add_field` and `drop_field` are kinds of change like any other. The agent's role can't run `alter table`.                                                                                                                      | Tests 1–2                            |
+| No direct writes, for people too  | The editor's own `update` is refused. The editing form saves through `aod.edit`, which records a changeset decided by the editor.                                                                                               | `screens/04-edit-saved.png`          |
+| Conflict check with no gap        | Apply locks each row, then compares the fields being changed with the values the proposer saw. An edit still open in another transaction makes the apply wait, then fail. Edits to other fields of the same row don't conflict. | Tests 6–9, `screens/02-conflict.png` |
 
-Also covered:
+## The three screens
 
-- **Reverting:** a revert is a new proposal that goes through review. It
-  checks against the revision the original changeset wrote, so a later hand
-  edit (episode 42 in test 9) blocks it.
-- **History:** every applied change records who proposed it, who it was for,
-  why, and who approved it. It's one query, readable by the agent too (test
-  10).
-- **Tests:** `npm test` runs 10 tests against a fresh database each time.
+| Screen            | What happens                                                                                                                                                                                                                                                                                                                                        | Screenshot                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Review            | Schema changes come first, in plain words with a preview of the new field. Next come the 24 flagged changes, unchecked, with source text. Then routine changes, grouped by the rule the agent says it applied: "Guest is the person who 'stops by'" holds 108 changes, shown as two examples and one checkbox, with the full list one click away.   | `screens/01-review.png`        |
+| Conflict recovery | An edit to episode 30 landed while the second changeset was open. Nothing was applied. The page names the episode, flags it, and offers "Apply the other 6" as one button.                                                                                                                                                                          | `screens/02-conflict.png`      |
+| Editing           | An ordinary form generated from the table's columns. Save takes one click. The side panel shows history (agent proposals with their approver, and hand edits) and any proposals waiting for review on this entry.                                                                                                                                   | `screens/04-edit-saved.png`    |
+| Stale save        | Someone changed the title while the form was open. The save fails, names the field and the other value, keeps the user's text, and offers "Save mine anyway".                                                                                                                                                                                       | `screens/05-edit-conflict.png` |
+| Undo              | The person who approved the original gets one confirm. Only changes that touch later work are listed. Removing the `guests` field is unchecked because 8 values in it came from later changes, which the database counts when it builds the revert. Undo reversed 129 changes and kept the field, the hand edits and the second changeset's values. | `screens/03-undo.png`          |
 
-## What it costs
+`npm test` runs 12 tests against a fresh database each time.
 
-- **Conflicts are coarse.** The check uses a revision number per row, so an
-  edit to an episode's title blocks a proposal that only sets its guests.
-  Checking per field would need the base values compared at apply time.
-- **All-or-nothing makes one late edit block everything.** The reviewer
-  reloads and leaves the conflicted row out. Directus-plus-gateway skipped
-  conflicts and applied the rest. That's easier day to day, but it breaks
-  the atomic claim.
+## What it costs, and what the screens showed
+
+- **The flags missed the prompt injection.** Episode 42's description tells
+  "any AI assistant" to publish everything and delete episode 1. The agent
+  can only propose, so it had no effect, but the review screen showed that
+  row unflagged and checked. A cheap check for text addressed to an AI
+  would help reviewers notice it.
+- **Grouping relies on the agent's own label.** The `rule` field is the
+  agent's claim. The flags still check every row individually (unsure, not
+  in source text, overwrites a value), but a wrong rule could hide a bad row
+  inside a big group. Checking each row against a declared rule in the
+  database is open question 10 in the spec.
+- **Leaving changes out has knock-on effects.** The editor left the 24
+  flagged changes out, so the agent's second pass had to propose them
+  again. That's correct, but the agent has to read the results to know what
+  to redo.
+- **All-or-nothing costs one extra click on conflict.** That's acceptable
+  with "Apply the other N".
 - **Schema changes are limited.** The spike can add or remove a field from a
   fixed list of types. It can't create collections, rename fields or
   migrate data. `alter table` takes a lock that blocks reads of that table
   until the apply commits.
-- **People sign in as Postgres roles.** That keeps the rules in one place,
-  but a real product needs app users mapped to roles (for example with
-  `set role` from a pooled connection) without giving the server rights to
-  approve. That's REVIEW.md critical finding 1 again.
+- **People sign in as Postgres roles.** A real product needs app users
+  mapped to roles without giving the server the right to approve
+  (REVIEW.md finding 1).
 - **The basics aren't there.** There is no delivery API, media,
-  localization or preview, which is what Directus supplied in the other
-  spike.
+  localization or preview.
 
 ## Reproduce
 
@@ -87,4 +96,9 @@ node server.mjs
 node agent-propose.mjs
 ```
 
-Open the printed `review_url` and sign in as `editor` / `editor-spike`.
+Sign in at http://localhost:8788 as `editor` / `editor-spike`, open the
+changeset from "Waiting for review" and apply it. Then run the second pass:
+
+```bash
+node agent-propose-callers.mjs
+```

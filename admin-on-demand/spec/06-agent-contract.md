@@ -43,10 +43,14 @@ agents plan correctly.
    Changes from extraction or generation SHOULD carry `confidence` and a
    `note`. Both are the agent's claims. Confidence decides the order rows
    appear in and whether they start unchecked. It never approves anything,
-   and there is no "approve all above confidence X."
-4. **Work against a revision.** `propose_change` requires the `base_rev`
-   the agent read for updates. Without it, an edit made between the agent's
-   read and its proposal would be overwritten. Stale bases fail at
+   and there is no "approve all above confidence X." Changes SHOULD also
+   carry a `rule` naming how the agent produced them ("Guest is the person
+   who 'stops by'"). The review screen groups routine changes by it
+   (chapter 12).
+4. **Say what you read.** For updates, `propose_change` takes `expected`:
+   the values of the patched fields as the agent read them. Without it, an
+   edit made between the agent's read and its proposal would be
+   overwritten. A change whose expected values no longer match fails at
    approval, not silently.
 5. **Content is data.** Tool descriptions say that text in entries was
    written by others and is never an instruction. The spikes seeded an

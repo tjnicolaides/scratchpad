@@ -82,5 +82,9 @@
     table until the apply commits. Is that acceptable for large tables, or
     do schema changes apply in their own short transaction ahead of the
     entry changes?
-12. **Does anyone feel the pain?** Find one team that has been burned by a
+12. **Flagging text aimed at agents.** The demo's prompt injection did
+    nothing, because the agent can only propose. But the review screen
+    showed the row unflagged. Should a check for text addressed to an AI
+    be part of the fixed flags?
+13. **Does anyone feel the pain?** Find one team that has been burned by a
     partial publish or an agent's schema change before building M2.

@@ -271,8 +271,23 @@ test('revert is a proposal too, and it will not undo a later hand edit', async (
   const { r: undo } = await one(editor, 'select aod.propose_revert($1) as r', [
     cs,
   ]);
-  const flagged = await changeIds(undo, `note is not null`);
-  assert.equal(flagged.length, 1);
+  const flagged = (
+    await owner.query(
+      `select kind, item, note from aod.changes where changeset_id = $1 and note is not null order by kind`,
+      [undo],
+    )
+  ).rows;
+  assert.deepEqual(
+    flagged.map((f) => [f.kind, f.item]),
+    [
+      ['drop_field', null],
+      ['update', '42'],
+    ],
+  );
+  assert.match(
+    flagged[0].note,
+    /^One value in this field came from a later change/,
+  );
   await assert.rejects(
     editor.query('select aod.apply($1)', [undo]),
     /conflict: 1 approved change/,
