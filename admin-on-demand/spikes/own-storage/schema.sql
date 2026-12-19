@@ -1,0 +1,255 @@
+-- Rules live here so every interface (MCP, review page, psql) gets the same ones.
+-- Nobody but aod_owner can write content tables: agents propose, reviewers apply,
+-- and a reviewer's own direct edit is also a changeset.
+
+do $$
+begin
+  if not exists (select from pg_roles where rolname = 'aod_owner') then create role aod_owner; end if;
+  if not exists (select from pg_roles where rolname = 'aod_agent') then create role aod_agent; end if;
+  if not exists (select from pg_roles where rolname = 'aod_reviewer') then create role aod_reviewer; end if;
+  if not exists (select from pg_roles where rolname = 'agent') then
+    create role agent login password 'agent-spike' in role aod_agent;
+  end if;
+  if not exists (select from pg_roles where rolname = 'editor') then
+    create role editor login password 'editor-spike' in role aod_reviewer;
+  end if;
+end $$;
+
+drop schema if exists content cascade;
+drop schema if exists aod cascade;
+create schema content authorization aod_owner;
+create schema aod authorization aod_owner;
+set role aod_owner;
+
+create table content.episodes (
+  id serial primary key,
+  title text not null,
+  air_date date,
+  description text,
+  status text not null default 'draft',
+  rev int not null default 1
+);
+
+create table content.people (
+  id serial primary key,
+  name text not null unique,
+  rev int not null default 1
+);
+
+create table aod.changesets (
+  id text primary key default 'cs_' || substr(md5(random()::text), 1, 8),
+  title text not null,
+  rationale text,
+  proposed_by text not null,
+  acting_for text,
+  reverts text references aod.changesets,
+  status text not null default 'in_review' check (status in ('in_review', 'applied', 'rejected')),
+  created_at timestamptz not null default now(),
+  decided_by text,
+  decided_at timestamptz
+);
+
+create table aod.changes (
+  id serial primary key,
+  changeset_id text not null references aod.changesets,
+  seq int not null,
+  kind text not null check (kind in ('update', 'insert', 'delete', 'add_field', 'drop_field')),
+  collection text not null,
+  item text,
+  patch jsonb not null default '{}',
+  base jsonb,
+  base_rev int,
+  applied_rev int,
+  note text,
+  confidence real,
+  approved boolean,
+  result text
+);
+
+create function aod.field_type(t text) returns text language sql immutable as $$
+  select case t
+    when 'text' then 'text' when 'text[]' then 'text[]' when 'int' then 'integer'
+    when 'date' then 'date' when 'boolean' then 'boolean' when 'jsonb' then 'jsonb'
+  end
+$$;
+
+create function aod.row_json(coll text, item text) returns jsonb language plpgsql stable as $$
+declare r jsonb;
+begin
+  if item is null then return null; end if;
+  execute format('select to_jsonb(t) from content.%I t where id::text = $1', coll) into r using item;
+  return r;
+end $$;
+
+create function aod.propose(p jsonb) returns text
+language plpgsql security definer set search_path = aod, pg_temp as $$
+declare
+  cs text;
+  c jsonb;
+  i int := 0;
+  cur jsonb;
+  k text := '';
+begin
+  insert into changesets (title, rationale, proposed_by, acting_for, reverts)
+  values (p->>'title', p->>'rationale', session_user, p->>'acting_for', p->>'reverts')
+  returning id into cs;
+
+  for c in select * from jsonb_array_elements(p->'changes') loop
+    i := i + 1;
+    k := c->>'kind';
+    if not exists (select from information_schema.tables where table_schema = 'content' and table_name = c->>'collection') then
+      raise exception 'unknown collection %', c->>'collection';
+    end if;
+    if k in ('add_field', 'drop_field') and (c->'patch'->>'field') is null then
+      raise exception 'schema change needs patch.field';
+    end if;
+    if k = 'add_field' and field_type(c->'patch'->>'type') is null then
+      raise exception 'unsupported field type %', c->'patch'->>'type';
+    end if;
+    cur := row_json(c->>'collection', c->>'item');
+    if k in ('update', 'delete') and cur is null then
+      raise exception '% % not found', c->>'collection', c->>'item';
+    end if;
+    insert into changes (changeset_id, seq, kind, collection, item, patch, base, base_rev, note, confidence)
+    values (
+      cs, i, k, c->>'collection', c->>'item', coalesce(c->'patch', '{}'),
+      case
+        when k = 'update' then (select coalesce(jsonb_object_agg(f, cur->f), '{}') from jsonb_object_keys(c->'patch') f)
+        when k = 'delete' then cur
+      end,
+      coalesce((c->>'expected_rev')::int, (cur->>'rev')::int), c->>'note', (c->>'confidence')::real
+    );
+  end loop;
+  return cs;
+end $$;
+
+create function aod._apply(cs text, approved_ids int[], approver text) returns jsonb
+language plpgsql security definer set search_path = aod, pg_temp as $$
+declare
+  s changesets;
+  c changes;
+  cur_rev int;
+  cols text;
+  new_id text;
+  conflicts jsonb := '[]';
+  n int := 0;
+begin
+  select * into s from changesets where id = cs for update;
+  if not found then raise exception 'no changeset %', cs; end if;
+  if s.status <> 'in_review' then raise exception 'changeset % is %', cs, s.status; end if;
+
+  update changes set approved = (approved_ids is null or id = any(approved_ids)) where changeset_id = cs;
+
+  for c in select * from changes where changeset_id = cs and approved order by seq loop
+    if c.kind = 'add_field' then
+      execute format('alter table content.%I add column %I %s', c.collection, c.patch->>'field', field_type(c.patch->>'type'));
+    elsif c.kind = 'drop_field' then
+      execute format('alter table content.%I drop column %I', c.collection, c.patch->>'field');
+    elsif c.kind = 'insert' then
+      select string_agg(quote_ident(f), ',') into cols from jsonb_object_keys(c.patch) f;
+      execute format('insert into content.%I (%s) select %s from jsonb_populate_record(null::content.%I, $1) returning id::text',
+        c.collection, cols, cols, c.collection) into new_id using c.patch;
+      update changes set item = new_id where id = c.id;
+    else
+      execute format('select rev from content.%I where id::text = $1 for update', c.collection) into cur_rev using c.item;
+      if cur_rev is distinct from c.base_rev then
+        conflicts := conflicts || jsonb_build_object('change', c.id, 'item', c.item, 'proposed_against_rev', c.base_rev, 'current_rev', cur_rev);
+        continue;
+      end if;
+      if c.kind = 'delete' then
+        execute format('delete from content.%I where id::text = $1', c.collection) using c.item;
+      else
+        select string_agg(quote_ident(f), ',') into cols from jsonb_object_keys(c.patch) f;
+        execute format('update content.%I set (%s) = (select %s from jsonb_populate_record(null::content.%I, $1)), rev = rev + 1 where id::text = $2',
+          c.collection, cols, cols, c.collection) using c.patch, c.item;
+      end if;
+    end if;
+    n := n + 1;
+  end loop;
+
+  if jsonb_array_length(conflicts) > 0 then
+    raise exception 'conflict: % approved change(s) were edited after they were proposed; nothing was applied', jsonb_array_length(conflicts)
+      using detail = conflicts::text;
+  end if;
+
+  update changes set
+    result = case when approved then 'applied' else 'not applied' end,
+    applied_rev = case when approved and kind = 'update' then base_rev + 1 when approved and kind = 'insert' then 1 end
+  where changeset_id = cs;
+  update changesets set status = 'applied', decided_by = approver, decided_at = now() where id = cs;
+  return jsonb_build_object('changeset', cs, 'applied', n);
+end $$;
+
+create function aod.apply(cs text, approved_ids int[] default null) returns jsonb
+language plpgsql security definer set search_path = aod, pg_temp as $$
+begin
+  if not pg_has_role(session_user, 'aod_reviewer', 'member') then
+    raise exception 'only a reviewer can apply a changeset';
+  end if;
+  return _apply(cs, approved_ids, session_user);
+end $$;
+
+create function aod.reject(cs text) returns void
+language plpgsql security definer set search_path = aod, pg_temp as $$
+begin
+  if not pg_has_role(session_user, 'aod_reviewer', 'member') then
+    raise exception 'only a reviewer can reject a changeset';
+  end if;
+  update changes set approved = false, result = 'not applied' where changeset_id = cs;
+  update changesets set status = 'rejected', decided_by = session_user, decided_at = now()
+  where id = cs and status = 'in_review';
+end $$;
+
+create function aod.edit(coll text, item text, patch jsonb, reason text default null) returns text
+language plpgsql security definer set search_path = aod, pg_temp as $$
+declare cs text;
+begin
+  if not pg_has_role(session_user, 'aod_reviewer', 'member') then
+    raise exception 'only a reviewer can edit directly';
+  end if;
+  cs := propose(jsonb_build_object(
+    'title', coalesce(reason, 'Direct edit'), 'rationale', reason, 'acting_for', session_user,
+    'changes', jsonb_build_array(jsonb_build_object('kind', 'update', 'collection', coll, 'item', item, 'patch', patch))));
+  perform _apply(cs, null, session_user);
+  return cs;
+end $$;
+
+create function aod.propose_revert(target text) returns text
+language plpgsql security definer set search_path = aod, pg_temp as $$
+declare
+  t changesets;
+  inverse jsonb;
+begin
+  select * into t from changesets where id = target;
+  if not found or t.status <> 'applied' then raise exception 'changeset % is not applied', target; end if;
+  select coalesce(jsonb_agg(x order by seq desc), '[]') into inverse from (
+    select seq, case kind
+      when 'update' then jsonb_build_object('kind', 'update', 'collection', collection, 'item', item, 'patch', base,
+        'expected_rev', applied_rev, 'note', case when (row_json(collection, item)->>'rev')::int is distinct from applied_rev then 'edited after the original changeset applied' end)
+      when 'insert' then jsonb_build_object('kind', 'delete', 'collection', collection, 'item', item,
+        'expected_rev', applied_rev, 'note', case when (row_json(collection, item)->>'rev')::int is distinct from applied_rev then 'edited after the original changeset applied' end)
+      when 'delete' then jsonb_build_object('kind', 'insert', 'collection', collection, 'patch', base - 'rev')
+      when 'add_field' then jsonb_build_object('kind', 'drop_field', 'collection', collection, 'patch', patch)
+    end as x
+    from changes where changeset_id = target and result = 'applied'
+  ) s where x is not null;
+  return propose(jsonb_build_object(
+    'title', 'Revert: ' || t.title, 'rationale', 'Undo changeset ' || target,
+    'acting_for', session_user, 'reverts', target, 'changes', inverse));
+end $$;
+
+create view aod.history as
+  select c.collection, c.item, c.kind, c.patch, c.base, s.id as changeset, s.title, s.proposed_by,
+         s.acting_for, s.rationale, s.decided_by, s.decided_at
+  from aod.changes c join aod.changesets s on s.id = c.changeset_id
+  where c.result = 'applied';
+
+revoke all on schema content, aod from public;
+revoke execute on all functions in schema aod from public;
+grant usage on schema content, aod to aod_agent, aod_reviewer;
+grant select on all tables in schema content to aod_agent, aod_reviewer;
+grant select on all tables in schema aod to aod_agent, aod_reviewer;
+grant execute on function aod.propose(jsonb), aod.propose_revert(text) to aod_agent, aod_reviewer;
+grant execute on function aod.apply(text, int[]), aod.reject(text), aod.edit(text, text, jsonb, text) to aod_reviewer;
+
+reset role;

@@ -1,0 +1,74 @@
+import fs from 'node:fs';
+import pg from 'pg';
+import { episode } from '../directus/setup.mjs';
+import { extractGuests } from '../directus/agent-fill-guests.mjs';
+
+const HOST = { host: 'localhost', port: 5544, database: 'aod' };
+export const CREDS = {
+  owner: { user: 'postgres', password: 'postgres' },
+  agent: { user: 'agent', password: 'agent-spike' },
+  editor: { user: 'editor', password: 'editor-spike' },
+};
+
+export async function connect(creds) {
+  const client = new pg.Client({ ...HOST, ...creds });
+  await client.connect();
+  return client;
+}
+
+export async function reset() {
+  const owner = await connect(CREDS.owner);
+  await owner.query(
+    fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'),
+  );
+  const rows = Array.from({ length: 140 }, (_, i) => episode(i));
+  await owner.query(
+    `insert into content.episodes (title, air_date, description, status)
+     select title, air_date, description, status from jsonb_populate_recordset(null::content.episodes, $1)`,
+    [JSON.stringify(rows)],
+  );
+  await owner.end();
+}
+
+export function guestsChangeset(episodes) {
+  const proposals = episodes.map((ep) => ({
+    ep,
+    guests: extractGuests(ep.description),
+    unsure: /call-in|revisit/i.test(ep.description),
+  }));
+  const people = [...new Set(proposals.flatMap((p) => p.guests))].sort();
+  return {
+    title: 'Add guests to episodes',
+    rationale:
+      'Editor asked for a guests field on every episode, filled from the description, with each guest in people.',
+    acting_for: 'editor',
+    changes: [
+      {
+        kind: 'add_field',
+        collection: 'episodes',
+        patch: { field: 'guests', type: 'text[]' },
+      },
+      ...people.map((name) => ({
+        kind: 'insert',
+        collection: 'people',
+        patch: { name },
+      })),
+      ...proposals.map(({ ep, guests, unsure }) => ({
+        kind: 'update',
+        collection: 'episodes',
+        item: String(ep.id),
+        expected_rev: ep.rev,
+        patch: { guests },
+        confidence: unsure ? 0.6 : 0.95,
+        note: unsure
+          ? 'Includes a caller or a rebroadcast interview'
+          : undefined,
+      })),
+    ],
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  await reset();
+  console.log('reset: 140 episodes');
+}
