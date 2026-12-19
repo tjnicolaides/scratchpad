@@ -30,6 +30,19 @@ export async function reset() {
   await owner.end();
 }
 
+const RULES = [
+  [/no guests/i, 'Solo episode: no guests'],
+  [/stops by/, 'Guest is the person who "stops by"'],
+  [/join us.*call-in/, 'Guests are the people who "join us", plus the caller'],
+  [
+    /We revisit our interview/,
+    'Guest is the frontperson in a rebroadcast interview',
+  ],
+  [/^Guest:/, 'Guest is the name after "Guest:"'],
+];
+const ruleFor = (description) =>
+  RULES.find(([re]) => re.test(description))?.[1] ?? 'Other';
+
 export function guestsChangeset(episodes) {
   const proposals = episodes.map((ep) => ({
     ep,
@@ -57,8 +70,9 @@ export function guestsChangeset(episodes) {
         kind: 'update',
         collection: 'episodes',
         item: String(ep.id),
-        expected_rev: ep.rev,
+        expected: { guests: ep.guests ?? null },
         patch: { guests },
+        rule: ruleFor(ep.description),
         confidence: unsure ? 0.6 : 0.95,
         note: unsure
           ? 'Includes a caller or a rebroadcast interview'

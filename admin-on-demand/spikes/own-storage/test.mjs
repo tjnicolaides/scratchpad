@@ -136,49 +136,109 @@ test('approving the updates without the field they need fails as a whole', async
   assert.equal(await count('select count(*) n from content.people'), 0);
 });
 
-test('an edit made after the proposal blocks the apply until the reviewer leaves it out', async () => {
+async function proposeCallerFix() {
+  await editor.query('select aod.apply($1)', [await proposeGuests()]);
+  const { rows } = await agent.query(
+    `select id, guests from content.episodes where description like '%call-in%' order by id`,
+  );
+  const { r } = await one(agent, 'select aod.propose($1) as r', [
+    {
+      title: 'Remove callers from guests',
+      rationale: 'Callers are not guests.',
+      acting_for: 'editor',
+      changes: rows.map((ep) => ({
+        kind: 'update',
+        collection: 'episodes',
+        item: String(ep.id),
+        expected: { guests: ep.guests },
+        patch: { guests: ep.guests.slice(0, 2) },
+      })),
+    },
+  ]);
+  return r;
+}
+
+test('an edit to a different field does not conflict', async () => {
   const cs = await proposeGuests();
   await editor.query(
     `select aod.edit('episodes', '30', '{"title":"Episode 30 (rerun)"}', 'fix title')`,
   );
-  const err = await editor.query('select aod.apply($1)', [cs]).catch((e) => e);
-  assert.match(err.message, /conflict: 1 approved change/);
-  assert.equal(JSON.parse(err.detail)[0].item, '30');
-  assert.equal(await hasGuests(), false);
-
-  const ok = await changeIds(
-    cs,
-    `item is distinct from '30' or kind <> 'update'`,
-  );
-  await editor.query('select aod.apply($1, $2)', [cs, ok]);
+  await editor.query('select aod.apply($1)', [cs]);
   const ep30 = await one(
     owner,
     'select title, guests from content.episodes where id = 30',
   );
-  assert.deepEqual(ep30, { title: 'Episode 30 (rerun)', guests: null });
+  assert.deepEqual(ep30, {
+    title: 'Episode 30 (rerun)',
+    guests: ['Rafael Rivera', 'Kim Moreau', 'Owen Rivera'],
+  });
+});
+
+test('an edit to the same field blocks the apply until the reviewer leaves it out', async () => {
+  const cs = await proposeCallerFix();
+  await editor.query(
+    `select aod.edit('episodes', '30', '{"guests":["Rafael Rivera"]}', 'by hand')`,
+  );
+  const err = await editor.query('select aod.apply($1)', [cs]).catch((e) => e);
+  assert.match(err.message, /conflict: 1 approved change/);
+  const [conflict] = JSON.parse(err.detail);
+  assert.equal(conflict.item, '30');
+  assert.deepEqual(conflict.fields.guests.current, ['Rafael Rivera']);
+
+  const res = await one(editor, 'select aod.apply($1, $2) as r', [
+    cs,
+    await changeIds(cs, `item <> '30'`),
+  ]);
+  assert.equal(res.r.applied, 6);
+  assert.deepEqual(
+    (await one(owner, 'select guests from content.episodes where id = 30'))
+      .guests,
+    ['Rafael Rivera'],
+  );
 });
 
 test('no gap between check and write: a concurrent edit makes the apply wait, then conflict', async () => {
-  const cs = await proposeGuests();
+  const cs = await proposeCallerFix();
   const other = await connect(CREDS.editor);
   await other.query('begin');
   await other.query(
-    `select aod.edit('episodes', '5', '{"title":"Racing edit"}')`,
+    `select aod.edit('episodes', '15', '{"guests":["Racing edit"]}')`,
   );
 
   let settled = false;
   const applying = editor
     .query('select aod.apply($1)', [cs])
+    .then(
+      () => null,
+      (e) => e,
+    )
     .finally(() => (settled = true));
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(settled, false, 'apply should wait for the open edit');
 
   await other.query('commit');
   await other.end();
-  await assert.rejects(applying, /conflict: 1 approved change/);
+  assert.match((await applying)?.message, /conflict: 1 approved change/);
+  assert.deepEqual(
+    (await one(owner, 'select guests from content.episodes where id = 15'))
+      .guests,
+    ['Racing edit'],
+  );
+});
+
+test('a form saved after someone else changed the same field fails as a conflict', async () => {
+  await editor.query(
+    `select aod.edit('episodes', '3', '{"title":"Theirs"}', null, '{"title":"Episode 3"}')`,
+  );
+  await assert.rejects(
+    editor.query(
+      `select aod.edit('episodes', '3', '{"title":"Mine"}', null, '{"title":"Episode 3"}')`,
+    ),
+    /conflict: 1 approved change/,
+  );
   assert.equal(
-    (await one(owner, 'select title from content.episodes where id = 5')).title,
-    'Racing edit',
+    (await one(owner, 'select title from content.episodes where id = 3')).title,
+    'Theirs',
   );
 });
 
