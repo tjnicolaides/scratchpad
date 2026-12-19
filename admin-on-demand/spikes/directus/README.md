@@ -45,11 +45,45 @@ flow in five places, which together are the product case:
 5. **Schema changes skip review.** Only admins can change the schema, and
    their changes apply at once.
 
-Items 1–4 could be fixed by a proposal gateway in front of Directus's REST
-API (drafts as versions, one batch review screen, promotion only through the
-gateway with a human session, provenance kept in the gateway). Item 5 and
-atomic batch publish can't: promotion is one item per call, so a 140-item
-publish is 140 separate transactions.
+## Gateway prototype
+
+`gateway.mjs` (280 lines, Node 22 with built-in SQLite, no dependencies)
+sits in front of Directus. The agent gets a gateway token and four MCP tools:
+`describe_model`, `get_entries`, `propose_changes` and `changeset_status`. No
+tool writes. Proposals are stored in the gateway with each item's value at
+proposal time. A person signs in to `/review/:id` with their own Directus
+login, and approved changes go to Directus as one batch `PATCH` under that
+person's token. Versions aren't used at all.
+
+| Check                                                   | Result                                                                                                                                                                                                                             |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent writes anything                                   | No write tool exists. The agent holds no Directus credential.                                                                                                                                                                      |
+| Agent token on the review endpoints                     | `401 a signed-in person is required`                                                                                                                                                                                               |
+| One proposal for 140 items                              | 1 MCP call. Published rows untouched until approval.                                                                                                                                                                               |
+| Review screen                                           | One page. The 24 flagged rows come first and start unchecked (agent unsure, overwrites a value, changed since proposed). The other 116 start checked. Source text sits beside each proposed value. `screens/03-gateway-review.png` |
+| Value edited by a person after proposal (episode 30)    | Flagged on the page, skipped at apply as a conflict                                                                                                                                                                                |
+| Value edited while the review page was open (episode 2) | Not flagged on the stale page, caught at apply as a conflict                                                                                                                                                                       |
+| Apply                                                   | 116 rows in one `PATCH`. Directus runs a batch update in one transaction: a bad row in a test batch rolled back the whole batch.                                                                                                   |
+| Provenance                                              | A Directus comment on each item names the agent, who it claims to act for, the approver and the agent's stated purpose. Directus's own revision names the approver.                                                                |
+| Revert                                                  | One click. 115 restored. Episode 42, edited by hand after apply, was skipped as a conflict.                                                                                                                                        |
+
+What the prototype showed:
+
+- Gaps 1–4 above go away without touching Directus. The agent never needs a
+  Directus write permission, so gap 3 disappears instead of being configured.
+- Atomic publish works within one collection. A changeset spanning two
+  collections would need two `PATCH` calls, and the second can fail after the
+  first commits.
+- Conflict checks are read-then-write. A write landing between the gateway's
+  read and its `PATCH` is overwritten. Closing that needs a version column or
+  a hook in Directus.
+- Provenance lives in two places: the gateway's database and Directus
+  comments, written as 116 separate calls after the batch. If the gateway
+  loses its database, comments are the only record.
+- Gap 5 (schema changes) is untouched. The gateway could propose a field
+  through the admin API, but would hold an admin token to apply it.
+- Directus's own editor screens still allow direct edits that bypass the
+  gateway. Only agents are forced through it.
 
 ## Reproduce
 
@@ -69,4 +103,14 @@ node mcp.mjs admin-static-token fields '{"action":"create","collection":"episode
 node agent-fill-guests.mjs
 ```
 
-Admin UI at http://localhost:8055 (admin@example.com / admin-spike, editor@example.com / editor-spike).
+Gateway (stop it with Ctrl-C):
+
+```bash
+node gateway.mjs
+```
+
+```bash
+node agent-propose.mjs
+```
+
+Open the printed `review_url` and sign in as the editor. Admin UI at http://localhost:8055 (admin@example.com / admin-spike, editor@example.com / editor-spike).

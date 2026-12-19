@@ -43,30 +43,34 @@ export function extractGuests(description) {
   return [...new Set(names)];
 }
 
-const episodes = await api(
-  'GET',
-  '/items/episodes?limit=-1&fields=id,description&sort=id',
-);
-const existing = await api(
-  'GET',
-  '/versions?limit=-1&fields=id,item&filter[key][_eq]=draft&filter[collection][_eq]=episodes',
-);
-const draftByItem = new Map(existing.map((v) => [String(v.item), v.id]));
+async function main() {
+  const episodes = await api(
+    'GET',
+    '/items/episodes?limit=-1&fields=id,description&sort=id',
+  );
+  const existing = await api(
+    'GET',
+    '/versions?limit=-1&fields=id,item&filter[key][_eq]=draft&filter[collection][_eq]=episodes',
+  );
+  const draftByItem = new Map(existing.map((v) => [String(v.item), v.id]));
 
-for (const ep of episodes) {
-  let id = draftByItem.get(String(ep.id));
-  if (!id)
-    id = (
-      await api('POST', '/versions', {
-        key: 'draft',
-        name: 'Draft',
-        collection: 'episodes',
-        item: String(ep.id),
-      })
-    ).id;
-  await api('POST', `/versions/${id}/save`, {
-    guests: extractGuests(ep.description),
-  });
+  for (const ep of episodes) {
+    let id = draftByItem.get(String(ep.id));
+    if (!id)
+      id = (
+        await api('POST', '/versions', {
+          key: 'draft',
+          name: 'Draft',
+          collection: 'episodes',
+          item: String(ep.id),
+        })
+      ).id;
+    await api('POST', `/versions/${id}/save`, {
+      guests: extractGuests(ep.description),
+    });
+  }
+
+  console.log(JSON.stringify({ episodes: episodes.length, apiCalls: calls }));
 }
 
-console.log(JSON.stringify({ episodes: episodes.length, apiCalls: calls }));
+if (import.meta.url === `file://${process.argv[1]}`) main();
