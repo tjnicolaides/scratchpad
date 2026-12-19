@@ -7,7 +7,7 @@ The question is whether the four things the Directus gateway couldn't do
 become possible, and what they cost.
 
 The rules are Postgres functions in `schema.sql` (255 lines). `server.mjs`
-(270 lines) only exposes them: four MCP tools for the agent and a review
+(about 400 lines formatted) only exposes them: four MCP tools for the agent and a review
 page for people. It has no write privilege of its own, and connects to
 Postgres as whoever is acting.
 
