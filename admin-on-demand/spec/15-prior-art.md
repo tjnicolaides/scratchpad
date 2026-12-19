@@ -38,6 +38,38 @@ the vendors' own posts.
 - **Cloudflare [EmDash](https://joost.blog/emdash-cms/)**: a new CMS that
   assumes agents build the site.
 
+## Agent-native CMSs
+
+- **[NavoCMS](https://github.com/Tsumibito/NavoCMS)** (Apache-2.0,
+  pre-release, December 2026): the closest match found. Its pitch is ours:
+  _"The agent-native CMS. No admin panel. Your agent is the interface."_
+  What it shares with this spec:
+  - MCP is the main interface, and agents draft and propose changes
+    (`content.createDraft`, `content.proposeChange`).
+  - People approve and publish. Approval is bound to the exact previewed
+    artifact by hash, and its ADRs cover independent human confirmation
+    receipts (ADR 0026) and one-action approval (ADR 0027).
+  - Optional MCP Apps widgets for diffs, previews and release confirmation.
+  - PostgreSQL with RLS, content types declared rather than coded, content
+    treated as untrusted (prompt injection), and agents barred from
+    installing code or raising their own permissions.
+
+  Where it differs:
+  - Rules live in a TypeScript kernel; RLS is defence in depth, not the
+    source of truth.
+  - Fixed widgets only, and "UI-optional": nothing is generated on demand,
+    and there are no shared task UIs.
+  - Wider scope: multisite, renderers (Astro first), preview and deployment
+    providers, leads and analytics. It is closer to a site platform.
+  - Canonical prose is Markdown with typed directives.
+  - Approval has consequence levels: reversible public changes are gated by
+    an exact preview hash and approval; external, financial, legal or
+    destructive actions need dedicated workflows.
+
+  Maturity when checked: 169 commits, no releases, no stars, schemas
+  marked `v0alpha1`. We have not read its source to see how much of the
+  PRD's tool list is built.
+
 ## Generative UI
 
 - **[MCP Apps](https://blog.modelcontextprotocol.io/posts/2026-01-26-mcp-apps/)**
@@ -53,15 +85,29 @@ the vendors' own posts.
 
 ## Where this fits
 
-|                     | Rules enforced in | Admin                  | Agent access              | Frontend |
-| ------------------- | ----------------- | ---------------------- | ------------------------- | -------- |
-| Payload, Strapi     | App code (Node)   | Shipped                | MCP added                 | Any      |
-| Sanity, Contentful  | Vendor service    | Shipped                | Hosted MCP                | Any      |
-| Directus            | App code (Node)   | Shipped                | API                       | Any      |
-| **Admin on Demand** | **Postgres**      | **Generated per task** | **The primary interface** | **Any**  |
+|                     | Rules enforced in | Admin                  | Agent access              | Frontend    |
+| ------------------- | ----------------- | ---------------------- | ------------------------- | ----------- |
+| Payload, Strapi     | App code (Node)   | Shipped                | MCP added                 | Any         |
+| Sanity, Contentful  | Vendor service    | Shipped                | Hosted MCP                | Any         |
+| Directus            | App code (Node)   | Shipped                | API                       | Any         |
+| NavoCMS             | App code (TS)     | None; fixed widgets    | The primary interface     | Astro first |
+| **Admin on Demand** | **Postgres**      | **Generated per task** | **The primary interface** | **Any**     |
 
-We found nobody combining database-enforced rules, agents as the primary
-editors, and a deterministic generated admin. That may mean the space is
-open, or that buyers don't feel the pain yet. The pain to look for: a team
-whose agent published something wrong or mass-edited content and couldn't
-trace or undo it.
+"Agents as the primary editors, with no admin panel" is not unique:
+NavoCMS has the same pitch and is further along on approval. What this spec
+still adds is:
+
+1. **Rules enforced by Postgres**, so any language or agent can sit on top
+   and get the same guarantees.
+2. **A generated admin that stays consistent** (chapter 8), plus shared task
+   UIs (chapter 9) for editors without an agent.
+
+The position should lead with those two, not with "agent-native."
+
+Worth borrowing from NavoCMS: approval bound to a hash of exactly what was
+reviewed, and consequence levels for gating. Both fit the approval redesign
+in [REVIEW.md](../REVIEW.md), findings 1–3.
+
+It is still unclear whether buyers feel the pain. The pain to look for: a
+team whose agent published something wrong or mass-edited content and
+couldn't trace or undo it.
