@@ -26,21 +26,21 @@ the [review](../REVIEW.md) found to be our weakest point:
 
 ## Comparison
 
-| Project                        | 1. Rules in DB                                  | 2. Agents main editors                         | 3. Generated admin                      | 4. Approval an agent can't fake                                                           | Maturity                          |
-| ------------------------------ | ----------------------------------------------- | ---------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------- |
-| [NavoCMS][navo]                | No: TypeScript kernel; RLS as backup            | **Yes**: "No admin panel"                      | No: fixed MCP Apps widgets              | **Closest**: approval bound to exact preview hash; human confirmation receipts (ADR 0026) | Pre-release, 169 commits, 0 stars |
-| [femtocms][femto]              | Not stated (SQLite on D1)                       | **Yes**: "no admin UI"                         | No: embed widgets for published content | Stated as policy ("waits for the person's approval"); mechanism not described             | 700 commits, 0 stars              |
-| [agent-cms][agentcms]          | No: app code; no database                       | **Yes**: "No admin UI"                         | No                                      | No: agent can publish; "ask the human" is advice only                                     | 10 commits, v0.1                  |
-| [Innolope CMS][innolope]       | No: app code (Postgres store)                   | Partly: MCP plus full admin                    | No: full React admin                    | Not documented                                                                            | 204 commits, BSL 1.1 licence      |
-| [EmDash][emdash] (Cloudflare)  | No: app code; types stored in DB as real tables | Partly: MCP, CLI, agent skills plus full admin | No: full admin and schema builder       | Not documented in README                                                                  | Stable 1.0, 14.9k stars           |
-| Sanity                         | No: vendor service                              | Partly                                         | No                                      | Drafts by default; publishing is a separate tool call                                     | Mature, hosted                    |
-| Contentful                     | No: vendor service                              | Partly                                         | No                                      | Agent asks first, but remote MCP can publish within user rights                           | Mature, hosted                    |
-| Strapi                         | No: Node app code                               | Partly                                         | No                                      | No: agents publish within the token owner's rights                                        | Mature, open source               |
-| Storyblok                      | No: vendor service                              | Partly (agents in beta)                        | No                                      | Agents: every write needs approval; hosted MCP can publish                                | Mature, hosted                    |
-| PagibleAI (Laravel)            | No: app code                                    | Partly                                         | No                                      | AI changes saved as drafts; only publish-rights users publish                             | Smaller, open source              |
-| Payload, Directus              | No: Node app code                               | No: MCP or API added                           | No                                      | Not documented                                                                            | Mature, open source               |
-| Supabase + Makerkit / Supamode | **Partly**: RLS on content tables               | No                                             | No: fixed admin                         | No                                                                                        | Tutorial and commercial add-on    |
-| **Admin on Demand**            | **Yes**                                         | **Yes**                                        | **Yes**                                 | **Planned** (review findings 1–3)                                                         | Spec only                         |
+| Project                        | 1. Rules in DB                                            | 2. Agents main editors                         | 3. Generated admin                      | 4. Approval an agent can't fake                                                                                         | Maturity                          |
+| ------------------------------ | --------------------------------------------------------- | ---------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| [NavoCMS][navo]                | Partly: TypeScript kernel and required RLS, both enforced | **Yes**: "No admin panel"                      | No: fixed MCP Apps widgets              | **Yes**: approval in a separate browser login the agent's token can't reach, bound to the release hash (ADRs 0026–0027) | Pre-release, 169 commits, 0 stars |
+| [femtocms][femto]              | Not stated (SQLite on D1)                                 | **Yes**: "no admin UI"                         | No: embed widgets for published content | Stated as policy ("waits for the person's approval"); mechanism not described                                           | 700 commits, 0 stars              |
+| [agent-cms][agentcms]          | No: app code; no database                                 | **Yes**: "No admin UI"                         | No                                      | No: agent can publish; "ask the human" is advice only                                                                   | 10 commits, v0.1                  |
+| [Innolope CMS][innolope]       | No: app code (Postgres store)                             | Partly: MCP plus full admin                    | No: full React admin                    | Not documented                                                                                                          | 204 commits, BSL 1.1 licence      |
+| [EmDash][emdash] (Cloudflare)  | No: app code; types stored in DB as real tables           | Partly: MCP, CLI, agent skills plus full admin | No: full admin and schema builder       | Not documented in README                                                                                                | Stable 1.0, 14.9k stars           |
+| Sanity                         | No: vendor service                                        | Partly                                         | No                                      | Drafts by default; publishing is a separate tool call                                                                   | Mature, hosted                    |
+| Contentful                     | No: vendor service                                        | Partly                                         | No                                      | Agent asks first, but remote MCP can publish within user rights                                                         | Mature, hosted                    |
+| Strapi                         | No: Node app code                                         | Partly                                         | No                                      | No: agents publish within the token owner's rights                                                                      | Mature, open source               |
+| Storyblok                      | No: vendor service                                        | Partly (agents in beta)                        | No                                      | Agents: every write needs approval; hosted MCP can publish                                                              | Mature, hosted                    |
+| PagibleAI (Laravel)            | No: app code                                              | Partly                                         | No                                      | AI changes saved as drafts; only publish-rights users publish                                                           | Smaller, open source              |
+| Payload, Directus              | No: Node app code                                         | No: MCP or API added                           | No                                      | Not documented                                                                                                          | Mature, open source               |
+| Supabase + Makerkit / Supamode | **Partly**: RLS on content tables                         | No                                             | No: fixed admin                         | No                                                                                                                      | Tutorial and commercial add-on    |
+| **Admin on Demand**            | **Yes**                                                   | **Yes**                                        | **Yes**                                 | **Planned** (review findings 1–3)                                                                                       | Spec only                         |
 
 Sources for the hosted and larger products: the Aimeos [comparison of 8 AI
 CMSs][aimeos] (November 2026; Aimeos sells PagibleAI) and the vendors' own
@@ -58,7 +58,8 @@ MCP posts listed below.
     destructive actions need dedicated workflows and are off by default.
   - Separate OAuth scopes for read, draft, approve and publish.
   - Optional MCP Apps widgets for diffs, previews and release confirmation.
-  - PostgreSQL with RLS as defence in depth, behind a TypeScript kernel.
+  - PostgreSQL with RLS required alongside the TypeScript kernel's checks
+    (see the deep dive below).
   - Content is untrusted (prompt injection is in its threat model), and
     agents can't install code or raise their own permissions.
   - Wider scope than ours: multisite, renderers (Astro first), preview and
@@ -70,6 +71,114 @@ MCP posts listed below.
 - **[agent-cms][agentcms]** (MIT): "An agent-first headless CMS. No admin
   UI." Markdown files in Git; renders a static site. Publishing is gated by
   an automatic audit score, not by a person.
+
+### NavoCMS deep dive (ADRs and specs, read December 2026)
+
+Read from its docs: 31 architecture decision records (ADRs), the threat
+model and the MCP-editing and consequence-policy specs. We didn't read its
+code. The ADRs report live tests of the approval flow (Sprint 8.2), but
+these are its own claims.
+
+**How a person approves (ADRs 0026–0028).** This is a worked answer to our
+review's finding 2:
+
+1. The agent calls `preview_prepare` and gets two links: a preview URL and
+   a confirmation URL. Each holds 256 random bits, and the server stores
+   only a hash of the confirmation link.
+2. The agent gives the confirmation link to the person. The link "grants
+   nothing on its own."
+3. The person opens it in their own browser. To record a decision they need
+   a browser session from a fresh, interactive OpenID Connect login (PKCE,
+   a separate client, ID-token checks). Non-human identities are rejected.
+4. The page shows the release and a single CSRF-protected Publish button
+   (one-action approval, ADR 0027).
+5. The server writes an append-once **confirmation receipt** row with:
+   tenant, site, release, release hash, output manifest digest, policy
+   version, who decided, when, and an expiry.
+6. The agent's MCP bearer token is rejected on these endpoints and can't be
+   exchanged for a browser session: _"A bearer proves nothing about a
+   separate browser session."_ The agent can read the outcome
+   (`release_confirm_status`) but not record it.
+7. `release_approve` then requires a current, unrevoked, unexpired receipt
+   matching the release hash, output digest and policy version. A change to
+   the policy version between confirmation and publishing voids the
+   decision.
+
+Limits they state or leave open:
+
+- The receipt is a database row written by the server, not a cryptographic
+  signature. The ADR says it "does not biometrically prove a physical
+  click." No passkeys.
+- A remembered browser login lasts up to 360 days (ADR 0028), which makes
+  step 3 a cookie check rather than a fresh login most of the time. It
+  never approves anything automatically.
+- Publishing pipelines without a staging runtime "keep the previous
+  behavior," which suggests the receipt isn't required there.
+- Approval happens outside the chat. The MCP Apps widgets only show the
+  release and hand off to the browser.
+
+**What gets hashed (ADR 0006).** A release is a canonical manifest of exact
+content, design, delivery, governance, plugin and artifact hashes. The
+release hash covers that manifest, the output manifest digest covers the
+built files (SHA-256 per file), and publishing re-checks the digest against
+the receipt before calling the hosting provider. Patches must target the
+current head revision. The release, not an individual change, is the unit
+of approval.
+
+**Consequence levels.**
+
+| Level                            | Covers                                            | Gate                                                                   |
+| -------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------- |
+| G0 read-only                     | Reading content and public state                  | Authenticated scope, quotas, redaction                                 |
+| G1 internal, reversible          | Drafts, proposals, previews, media transforms     | Allowlist, idempotency key                                             |
+| G2 public, reversible            | Publishing content, reversible redirects          | Exact preview hash plus publisher approval; a verified rollback target |
+| G3 external commitment           | Sending email, CRM enrolment, granting access     | Fresh evidence, named policy and approval                              |
+| G4 financial, legal, destructive | Charges, refunds, deletion, permanent URL changes | Dedicated workflow; off by default                                     |
+
+Each effect declares a minimum level, a site can raise it, and plugins can't
+lower it at runtime. One inconsistency: the MCP spec labels
+`release_approve` and `release_publish` as G1, while the policy puts
+publishing at G2.
+
+**Where rules live (ADRs 0005, 0008).** Both layers are required: the ADRs
+reject "application filters without RLS" and "RLS without application
+authorization." Every site-owned table forces RLS, runtime roles can't
+bypass it, and a separate short-lived role runs migrations. Postgres also
+enforces hard invariants: the current-head check under an advisory lock,
+one build per release, and append-once receipts. Tenant and principal are
+set "only inside a database transaction"; the exact mechanism isn't named.
+The threat model still lists "prototype database roles and RLS across
+migrations, backup, restore, and background workers" as open work.
+
+**Generated UI.** None. MCP Apps resources are fixed, versioned `ui://`
+review views (Markdown, diff, drafts, preview hand-off). They get only the
+result chosen for display and no token, database, network or device access.
+ADR 0010 explicitly rejects a widget-first editor.
+
+**Prompt injection.** No dedicated ADR. The threat model says to treat
+content as untrusted data and includes an abuse test where content tells
+the agent to bypass publishing policy. The structural defence is that
+approval needs a browser session the agent can't reach.
+
+**What this means for us:**
+
+- **Finding 2's out-of-band option works in practice.** For v1, approval
+  should leave the agent host: the review screen in Claude is read-only and
+  hands off to a confirmation page with its own login. Passkey step-up can
+  come later as the in-host option, if MCP Apps sandboxes allow WebAuthn.
+- **Bind the policy version into approval,** not just the content hash. A
+  change to roles or rules between review and apply should void the
+  decision.
+- **Our per-change review is something NavoCMS doesn't do.** Its unit is a
+  whole release. Our changesets with per-change decisions and bulk review
+  (chapters 5 and 12) are a real difference for agent-scale edits.
+- **Copy the guards they already have:** forced RLS, non-bypass runtime
+  roles, a separate migration owner and append-once decision rows (our
+  review's finding 8).
+- **Rules in the database is less of a gap than chapter 15 first said.**
+  NavoCMS requires RLS too. The difference is that our rules (workflow,
+  validation, publishing gates) live _only_ in Postgres, so any client in
+  any language gets them. NavoCMS still needs its TypeScript kernel.
 
 ## CMSs with agents added (2026)
 
@@ -148,18 +257,22 @@ else does:
    Nobody we found does this; everyone else picks between a full admin and
    no admin. "Admin on demand" is a third option, and it is the pitch.
 2. **Rules enforced by Postgres.** No competitor makes the database the
-   source of truth; NavoCMS uses RLS only as a backstop. This matters to
+   _only_ source of truth: NavoCMS requires RLS but also needs its
+   TypeScript kernel for workflow and validation. This matters to
    buyers who will put several agents, languages or tools on one content
    store. It is a technical claim, so it supports the pitch rather than
    leading it.
 
 Take from NavoCMS:
 
-- approval bound to a hash of exactly what was reviewed;
+- approval in a separate, logged-in browser page that the agent's token
+  can't reach, recorded as an append-once receipt;
+- approval bound to a hash of exactly what was reviewed, plus the policy
+  version;
 - consequence levels for gating;
 - separate OAuth scopes for draft, approve and publish.
 
-All three fit the approval redesign in [REVIEW.md](../REVIEW.md), findings
+All four fit the approval redesign in [REVIEW.md](../REVIEW.md), findings
 1–3.
 
 Watch EmDash. It has the scale (stable 1.0, 14.9k stars, Cloudflare behind

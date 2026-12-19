@@ -72,6 +72,12 @@ otherwise. Options, best first:
 Whichever we pick, chapter 4's "agent can never approve" becomes something
 enforced, not just stated.
 
+**Update after reading NavoCMS's ADRs** (chapter 15): NavoCMS ships the
+out-of-band option, with confirmation links, a separate browser login,
+append-once receipts bound to the release hash and policy version, and the
+agent's token rejected. Use it for v1. Keep passkey step-up as a later,
+in-host option once we confirm WebAuthn works inside MCP Apps sandboxes.
+
 ### 3. High: a generated screen can pose as the review screen (ch. 7, 8)
 
 Chapter 7 forbids agents from generating `changeset.review` specs, but
