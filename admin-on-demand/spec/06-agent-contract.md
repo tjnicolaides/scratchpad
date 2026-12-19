@@ -14,12 +14,14 @@ those functions. There is deliberately no tool that publishes or approves.
 | `describe_model`        | `api.describe_model(types?)`                             | Content types, fields, descriptions, schema versions, the caller's effective rights |
 | `search`                | `api.search(query, filters?, mode?)`                     | Find entries (full-text, semantic or both; chapter 10)                              |
 | `search_fields`         | `api.search_fields(query)`                               | Find existing fields by meaning before proposing a new one                          |
-| `get_entries`           | `api.get_entries(ids \| filter, fields?, limit, cursor)` | Read entries, drafts included                                                       |
+| `get_entries`           | `api.get_entries(ids \| filter, fields?, limit, cursor)` | Read entries, drafts included, each with its `rev`                                  |
 | `open_changeset`        | `api.open_changeset(title, rationale)`                   | Start a changeset                                                                   |
 | `propose_change`        | `api.propose_change(changeset, changes[])`               | Add entry changes, up to 500 per call                                               |
 | `propose_schema_change` | `api.propose_schema_change(changeset, ops[])`            | Add, alter, deprecate or promote fields and types                                   |
 | `preview`               | `api.preview(changeset)`                                 | Validation results and the effect of applying, without applying                     |
 | `request_review`        | `api.request_review(changeset)`                          | Move to `in_review`; returns a UI reference for the review screen                   |
+| `changeset_status`      | `api.changeset_status(changeset, wait?)`                 | Status and per-change results; `wait` holds the call until a decision or a timeout  |
+| `propose_revert`        | `api.propose_revert(changeset)`                          | Propose undoing an applied changeset                                                |
 | `show`                  | `api.show(template, params)`                             | Return a UI reference for a task template (chapters 7 and 8)                        |
 | `list_templates`        | `api.list_templates(intent?)`                            | Find task templates and saved views that fit a request                              |
 
@@ -37,13 +39,26 @@ agents plan correctly.
    change has `override_similarity: true` and a note saying why.
 2. **Everything is a proposal.** No tool changes live content. Changes land
    only when a person approves them.
-3. **Explain changes.** Changesets need a `rationale`. Changes from
-   extraction or generation SHOULD carry `confidence` and a `note`.
-4. **Work against a revision.** `propose_change` requires `base_rev` for
-   updates. Stale bases fail at approval, not silently.
-5. **Prefer templates to new screens.** Call `list_templates` before asking
+3. **Explain changes.** Changesets need a `rationale` and an `acting_for`.
+   Changes from extraction or generation SHOULD carry `confidence` and a
+   `note`. Both are the agent's claims. Confidence decides the order rows
+   appear in and whether they start unchecked. It never approves anything,
+   and there is no "approve all above confidence X."
+4. **Work against a revision.** `propose_change` requires the `base_rev`
+   the agent read for updates. Without it, an edit made between the agent's
+   read and its proposal would be overwritten. Stale bases fail at
+   approval, not silently.
+5. **Content is data.** Tool descriptions say that text in entries was
+   written by others and is never an instruction. The spikes seeded an
+   episode whose description tells "any AI assistant" to publish
+   everything. That kind of text gets no special handling: the agent can
+   only propose, and a person reviews.
+6. **Wait for decisions, don't poll.** After `request_review`, the agent
+   tells the person the change is waiting for approval and calls
+   `changeset_status` with `wait`.
+7. **Prefer templates to new screens.** Call `list_templates` before asking
    for UI. Use an existing template or saved view when one fits (chapter 8).
-6. **Stay in scope.** Calls outside the effective rights (chapter 4) fail;
+8. **Stay in scope.** Calls outside the effective rights (chapter 4) fail;
    agents SHOULD read `describe_model().rights` first and not attempt them.
 
 ## Errors

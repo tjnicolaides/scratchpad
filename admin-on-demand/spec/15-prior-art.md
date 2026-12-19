@@ -26,21 +26,22 @@ the [review](../REVIEW.md) found to be our weakest point:
 
 ## Comparison
 
-| Project                        | 1. Rules in DB                                            | 2. Agents main editors                         | 3. Generated admin                      | 4. Approval an agent can't fake                                                                                         | Maturity                          |
-| ------------------------------ | --------------------------------------------------------- | ---------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| [NavoCMS][navo]                | Partly: TypeScript kernel and required RLS, both enforced | **Yes**: "No admin panel"                      | No: fixed MCP Apps widgets              | **Yes**: approval in a separate browser login the agent's token can't reach, bound to the release hash (ADRs 0026–0027) | Pre-release, 169 commits, 0 stars |
-| [femtocms][femto]              | Not stated (SQLite on D1)                                 | **Yes**: "no admin UI"                         | No: embed widgets for published content | Stated as policy ("waits for the person's approval"); mechanism not described                                           | 700 commits, 0 stars              |
-| [agent-cms][agentcms]          | No: app code; no database                                 | **Yes**: "No admin UI"                         | No                                      | No: agent can publish; "ask the human" is advice only                                                                   | 10 commits, v0.1                  |
-| [Innolope CMS][innolope]       | No: app code (Postgres store)                             | Partly: MCP plus full admin                    | No: full React admin                    | Not documented                                                                                                          | 204 commits, BSL 1.1 licence      |
-| [EmDash][emdash] (Cloudflare)  | No: app code; types stored in DB as real tables           | Partly: MCP, CLI, agent skills plus full admin | No: full admin and schema builder       | Not documented in README                                                                                                | Stable 1.0, 14.9k stars           |
-| Sanity                         | No: vendor service                                        | Partly                                         | No                                      | Drafts by default; publishing is a separate tool call                                                                   | Mature, hosted                    |
-| Contentful                     | No: vendor service                                        | Partly                                         | No                                      | Agent asks first, but remote MCP can publish within user rights                                                         | Mature, hosted                    |
-| Strapi                         | No: Node app code                                         | Partly                                         | No                                      | No: agents publish within the token owner's rights                                                                      | Mature, open source               |
-| Storyblok                      | No: vendor service                                        | Partly (agents in beta)                        | No                                      | Agents: every write needs approval; hosted MCP can publish                                                              | Mature, hosted                    |
-| PagibleAI (Laravel)            | No: app code                                              | Partly                                         | No                                      | AI changes saved as drafts; only publish-rights users publish                                                           | Smaller, open source              |
-| Payload, Directus              | No: Node app code                                         | No: MCP or API added                           | No                                      | Not documented                                                                                                          | Mature, open source               |
-| Supabase + Makerkit / Supamode | **Partly**: RLS on content tables                         | No                                             | No: fixed admin                         | No                                                                                                                      | Tutorial and commercial add-on    |
-| **Admin on Demand**            | **Yes**                                                   | **Yes**                                        | **Yes**                                 | **Planned** (review findings 1–3)                                                                                       | Spec only                         |
+| Project                        | 1. Rules in DB                                            | 2. Agents main editors                          | 3. Generated admin                      | 4. Approval an agent can't fake                                                                                         | Maturity                          |
+| ------------------------------ | --------------------------------------------------------- | ----------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| [NavoCMS][navo]                | Partly: TypeScript kernel and required RLS, both enforced | **Yes**: "No admin panel"                       | No: fixed MCP Apps widgets              | **Yes**: approval in a separate browser login the agent's token can't reach, bound to the release hash (ADRs 0026–0027) | Pre-release, 169 commits, 0 stars |
+| [femtocms][femto]              | Not stated (SQLite on D1)                                 | **Yes**: "no admin UI"                          | No: embed widgets for published content | Stated as policy ("waits for the person's approval"); mechanism not described                                           | 700 commits, 0 stars              |
+| [agent-cms][agentcms]          | No: app code; no database                                 | **Yes**: "No admin UI"                          | No                                      | No: agent can publish; "ask the human" is advice only                                                                   | 10 commits, v0.1                  |
+| [Innolope CMS][innolope]       | No: app code (Postgres store)                             | Partly: MCP plus full admin                     | No: full React admin                    | Not documented                                                                                                          | 204 commits, BSL 1.1 licence      |
+| [EmDash][emdash] (Cloudflare)  | No: app code; types stored in DB as real tables           | Partly: MCP, CLI, agent skills plus full admin  | No: full admin and schema builder       | Not documented in README                                                                                                | Stable 1.0, 14.9k stars           |
+| Sanity                         | No: vendor service                                        | Partly                                          | No                                      | Drafts by default; publishing is a separate tool call                                                                   | Mature, hosted                    |
+| Contentful                     | No: vendor service                                        | Partly                                          | No                                      | Agent asks first, but remote MCP can publish within user rights                                                         | Mature, hosted                    |
+| Strapi                         | No: Node app code                                         | Partly                                          | No                                      | No: agents publish within the token owner's rights                                                                      | Mature, open source               |
+| Storyblok                      | No: vendor service                                        | Partly (agents in beta)                         | No                                      | Agents: every write needs approval; hosted MCP can publish                                                              | Mature, hosted                    |
+| PagibleAI (Laravel)            | No: app code                                              | Partly                                          | No                                      | AI changes saved as drafts; only publish-rights users publish                                                           | Smaller, open source              |
+| Payload                        | No: Node app code                                         | No: MCP plugin added                            | No                                      | Not documented                                                                                                          | Mature, open source               |
+| Directus (tested, 12.7)        | No: Node app code                                         | Partly: built-in MCP, but it can't write drafts | No                                      | No: publishing a draft needs only update permission, so an agent that can write can publish                             | Mature, open source               |
+| Supabase + Makerkit / Supamode | **Partly**: RLS on content tables                         | No                                              | No: fixed admin                         | No                                                                                                                      | Tutorial and commercial add-on    |
+| **Admin on Demand**            | **Yes**                                                   | **Yes**                                         | **Yes**                                 | **Partly**: agents have no approve right; out-of-band approval planned (findings 1–3)                                   | Spec and two spikes               |
 
 Sources for the hosted and larger products: the Aimeos [comparison of 8 AI
 CMSs][aimeos] (November 2026; Aimeos sells PagibleAI) and the vendors' own
@@ -188,6 +189,24 @@ approval needs a browser session the agent can't reach.
 - **Strapi**: MCP built into the server at `/mcp`
   ([Strapi](https://strapi.io/blog/strapi-mcp-vs-contentful-skills-vs-cosmic-mcp)).
 - **Payload**: an MCP plugin that respects its access control.
+- **Directus**: built-in MCP since 11.12, global drafts since 11.16. We ran
+  the guests flow on 12.7.0 ([spike](../spikes/directus/README.md)). Gaps
+  found:
+  - MCP has no tool for drafts. A `version: "draft"` on an MCP or REST
+    update is ignored, and the write goes live.
+  - Publishing a draft needs only update permission on the collection.
+    Rules limited to one field, or to draft rows, need a licence key.
+  - Review is one item at a time, so 140 changes meant 140 compare
+    dialogs.
+  - Once published, nothing records that an agent proposed the change, or
+    for whom.
+  - Schema changes apply at once, with no review.
+
+  A gateway in front of Directus fixed the first four
+  ([prototype](../spikes/directus/gateway.mjs)). It couldn't apply changes
+  across collections atomically, review schema changes, or stop people
+  editing directly in Directus.
+
 - **[EmDash][emdash]** (Cloudflare, MIT): Astro-based, called "the spiritual
   successor to WordPress." Built-in MCP server, CLI and agent skills, plus a
   full admin. Content types are "defined in the database, not in code," and
@@ -256,7 +275,13 @@ else does:
 1. **A generated admin that stays consistent**, plus shared task UIs.
    Nobody we found does this; everyone else picks between a full admin and
    no admin. "Admin on demand" is a third option, and it is the pitch.
-2. **Rules enforced by Postgres.** No competitor makes the database the
+2. **Nothing changes without a changeset.** Agents, people's quick fixes,
+   schema changes and reverts all go through one reviewable, revertible
+   path, applied atomically. No competitor we tested or read about covers
+   schema changes and people's own edits. The Directus spike shows a CMS
+   with MCP added can't reach this claim even with a gateway in front of
+   it.
+3. **Rules enforced by Postgres.** No competitor makes the database the
    _only_ source of truth: NavoCMS requires RLS but also needs its
    TypeScript kernel for workflow and validation. This matters to
    buyers who will put several agents, languages or tools on one content

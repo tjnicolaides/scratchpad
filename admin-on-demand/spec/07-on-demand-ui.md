@@ -88,6 +88,18 @@ content, and the data is always current.
 | A2UI host (your own app)                        | The spec is translated to A2UI messages and drawn with your design system                                                                                                                     | When you want the admin inside your own product            |
 | Reference renderer                              | A static web-components bundle, about 100 KB, served by the contract layer                                                                                                                    | Shared task UIs (chapter 9), and anything without an agent |
 
+## Editing and approving
+
+- `entry.form` and `entry.table` inline edits save through `api.edit` when
+  the viewer is an editor: one click, applied at once, recorded as a
+  changeset. For anyone else they save through `propose_change`.
+- Small, low-risk changesets MAY be approved inside the agent host's
+  rendered review. Anything that touches the schema, deletes entries, or
+  exceeds a size threshold MUST be approved on a page the agent's
+  credential can't reach (REVIEW.md finding 2). Inline is smoother, but a
+  click inside the agent's own session can be faked. The consequence
+  levels that set these thresholds are an open question in chapter 16.
+
 ## What agents may and may not do
 
 - MAY choose a template and fill its parameters.

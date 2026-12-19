@@ -6,11 +6,20 @@ how agents work with it, and a **UI vocabulary** that agents use to render the
 admin screens a person needs, when they need them. Bring your own frontend.
 
 > **Pitch:** _Admin on demand._ The admin adapts to the task in front of you,
-> and there's no admin code to maintain.
+> and there's no admin code to maintain. Nothing changes without a
+> changeset: agents propose, people approve, and every change can be
+> reverted, schema included.
 
-Status: draft v0.1, December 2026. Nothing is built yet. See the
-[adversarial review](REVIEW.md) before relying on chapters 4–7. This is the spec for
-a first version.
+Status: draft v0.2, December 2026. This is the spec for a first version.
+Two spikes inform it:
+
+- [Directus](spikes/directus/README.md): what a mature CMS with MCP added
+  can and can't do, plus a gateway prototype in front of it.
+- [Own storage](spikes/own-storage/README.md): the changeset rules in
+  Postgres, with 10 passing tests.
+
+See the [adversarial review](REVIEW.md) before relying on chapters 4–7.
+Findings 1 and 2 (identity and out-of-band approval) are still open.
 
 ## Table of contents
 

@@ -23,19 +23,24 @@ changesets that share a `batch_id`, reviewed together.
 The `changeset.review` screen switches to a grouped mode above 50 changes:
 
 - grouped by field and by kind of change;
-- sorted by confidence, lowest first, so people check the risky ones;
-- a sample of high-confidence rows shown expanded, the rest collapsed;
-- "approve all above confidence X" with the resulting count shown before
-  confirming;
-- per-row reject stays available.
+- flagged changes first and unchecked (chapter 5);
+- unflagged changes grouped by pattern, for example "115 rows match 'This
+  week X stops by'; proposed guests = X", with two examples expanded and
+  one checkbox for the group. Nobody reads 130 unflagged rows one by one,
+  so the groups make the approval mean something;
+- per-row exclusion stays available inside a group.
 
 ## Applying
 
-Approval applies approved changes in one transaction up to 5,000 rows.
-Larger batches apply as a job in chunks, each chunk atomic, with progress
-reported in the changeset. A failed chunk stops the batch and leaves earlier
-chunks applied; the review screen shows exactly what landed. Revert works
-per changeset (chapter 5).
+Approval applies the approved set in one transaction up to 5,000 rows. In
+the own-storage spike, 155 changes across two collections plus a schema
+change applied in 13 ms, and one failing insert rolled back all of it,
+including the new column.
+
+Above 5,000 rows the batch applies as a job in chunks, each chunk atomic.
+That breaks the "all or none" guarantee, so the review screen MUST say so
+before approval, and a failed chunk stops the batch and shows exactly what
+landed. Revert works per changeset (chapter 5).
 
 ## Backfills from schema changes
 

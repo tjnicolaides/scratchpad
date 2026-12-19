@@ -69,19 +69,26 @@ from the descriptions."_
 3. It reads the 140 episodes and calls `propose_change` with the extracted
    guests and a confidence score per entry, into the same changeset.
 4. It calls `request_review(cs_812)`. The contract layer compiles the
-   `review.changeset` template for this changeset, schema version and the
+   `changeset.review` template for this changeset, schema version and the
    editor's role, and returns a UI spec.
-5. Claude renders the review screen: the new field and its description, then
-   a table of extracted guests sorted by confidence, with approve or reject
-   per row.
-6. The editor approves 131 rows and rejects 9. The approval call runs in a
-   transaction with the editor's identity. The database checks the `editor`
-   role, applies the schema change, then the entry changes, writing one
-   revision per entry.
+5. Claude renders the review screen: the new field, then the entries. Rows
+   the system flags (the agent says it's unsure, the change overwrites a
+   value, the entry changed since proposal, the value isn't in the source
+   text) come first and start unchecked. Each row shows its source text.
+6. The editor approves 131 rows and leaves 9 out. The approval call runs in
+   a transaction with the editor's identity. The database checks the
+   `editor` role, locks each entry, checks it hasn't changed, then applies
+   the schema change and the entry changes together, writing one revision
+   per entry. If any approved change conflicts, nothing is applied and the
+   screen offers to apply the rest (chapter 5).
 7. The audit log records the agent, the editor it acted for, the prompt
    summary and the schema version, for every change.
 
 No admin panel was shipped or opened.
+
+The [own-storage spike](../spikes/own-storage/README.md) runs this flow
+with 155 changes across two collections and a schema change, applied in one
+transaction in 13 ms.
 
 ## Deployment shapes
 

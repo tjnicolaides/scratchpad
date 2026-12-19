@@ -21,10 +21,14 @@ through a different door, such as a raw API or a plugin, may skip those rules.
    not a person, not an agent, not a frontend written in another language.
 2. **Agents are the primary editors.** People talk to an agent. The agent
    proposes changes. People review and approve.
-3. **The admin is generated on demand.** When a person needs a screen (a
+3. **Nothing changes without a changeset.** Agent proposals, a person's
+   quick fix, schema changes and reverts all go through the same changeset
+   path. A person's own edit is approved by that person in the same step,
+   so it feels like ordinary editing.
+4. **The admin is generated on demand.** When a person needs a screen (a
    form, a table, a diff to approve), the agent renders it from a fixed
    vocabulary of components. The same request gives the same screen.
-4. **Bring your own frontend.** Published content is readable by any
+5. **Bring your own frontend.** Published content is readable by any
    language over SQL, REST or GraphQL. Nothing about delivery assumes a
    particular framework.
 
@@ -32,6 +36,12 @@ through a different door, such as a raw API or a plugin, may skip those rules.
 
 **Admin on demand.** The admin adapts to the task in front of you, and there
 is no admin code to maintain.
+
+Supporting line: _the CMS where nothing changes without a changeset._
+Agents propose, people approve, and every change can be reverted, schema
+included. The [own-storage spike](../spikes/own-storage/README.md) shows
+this working, and the [Directus spike](../spikes/directus/README.md) shows
+why a CMS with MCP added can't make the same claim.
 
 ## Goals
 
@@ -47,6 +57,11 @@ is no admin code to maintain.
   shared task UIs (chapter 9).
 - G6. Runs on managed Postgres (Neon, RDS, Supabase, Cloud SQL) with no
   custom C extensions.
+- G7. No principal, person or agent, can write content or schema except
+  through a changeset. A person's quick edit takes no more clicks than in a
+  conventional admin.
+- G8. Every generated screen, including review, works without calling a
+  model. The product never pays for model calls.
 
 ## Non-goals for v1
 
