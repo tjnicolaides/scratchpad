@@ -7,8 +7,9 @@ The question is whether the four things the Directus gateway couldn't do
 become possible, what they cost, and how the screens feel.
 
 The rules are Postgres functions in `schema.sql`. `server.mjs` exposes them
-as four MCP tools for the agent and three screens for people, which
-`screens.mjs` renders with no model involved. The server has no write
+as MCP tools for the agent and three screens for people, which
+`screens.mjs` renders with no model involved. The screens work in a
+browser and inside the chat. The server has no write
 privilege of its own, and connects to Postgres as whoever is acting.
 
 | Role                  | Can do                                                                                                    |
@@ -40,7 +41,29 @@ and applied in 13 ms.
 | Stale save        | Someone changed the title while the form was open. The save fails, names the field and the other value, keeps the user's text, and offers "Save mine anyway".                                                                                                                                                                                       | `screens/05-edit-conflict.png` |
 | Undo              | The person who approved the original gets one confirm. Only changes that touch later work are listed. Removing the `guests` field is unchecked because 8 values in it came from later changes, which the database counts when it builds the revert. Undo reversed 129 changes and kept the field, the hand edits and the second changeset's values. | `screens/03-undo.png`          |
 
-`npm test` runs 12 tests against a fresh database each time.
+`npm test` runs 14 tests against a fresh database each time.
+
+## In the chat
+
+The same screens open inside an MCP Apps host, such as Claude. When the
+agent calls `propose_changes`, the review screen appears under its message.
+`review_changeset` reopens a changeset (or its undo), and `open_entries`
+shows the list or the editing form. Inside the screen, links and forms go
+through `screen`, a tool only the view can call (`visibility: ["app"]`),
+which renders the same pages as the browser, as the person. After the
+person applies, rejects or undoes, the view tells the model the result
+through `ui/update-model-context`, so the agent can follow up without
+asking.
+
+`app.html` is the whole view: about 150 lines, with no SDK and no build step.
+Review with apply, one-confirm undo, and editing with a stale-save conflict
+all worked in the reference host from
+[ext-apps](https://github.com/modelcontextprotocol/ext-apps/tree/main/examples/basic-host)
+(`screens/06-in-chat-review.png`).
+
+The server knows who the person is only because their agent's token is
+mapped to them. Any client holding that token can call `screen` and approve
+as that person. This is the approval hardening that spec chapter 16 defers.
 
 ## What it costs, and what the screens showed
 
@@ -101,4 +124,25 @@ changeset from "Waiting for review" and apply it. Then run the second pass:
 
 ```bash
 node agent-propose-callers.mjs
+```
+
+To use it from Claude Desktop, add this to `claude_desktop_config.json`
+while `node server.mjs` runs, then ask Claude to add a guests field to the
+episodes and fill it from the descriptions:
+
+```json
+{
+  "mcpServers": {
+    "aod": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://localhost:8788/mcp?token=os-agent-token",
+        "--transport",
+        "http-only"
+      ]
+    }
+  }
+}
 ```
