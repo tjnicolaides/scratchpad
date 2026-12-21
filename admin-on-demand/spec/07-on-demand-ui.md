@@ -93,12 +93,9 @@ content, and the data is always current.
 - `entry.form` and `entry.table` inline edits save through `api.edit` when
   the viewer is an editor: one click, applied at once, recorded as a
   changeset. For anyone else they save through `propose_change`.
-- Small, low-risk changesets MAY be approved inside the agent host's
-  rendered review. Anything that touches the schema, deletes entries, or
-  exceeds a size threshold MUST be approved on a page the agent's
-  credential can't reach (REVIEW.md finding 2). Inline is smoother, but a
-  click inside the agent's own session can be faked. The consequence
-  levels that set these thresholds are an open question in chapter 16.
+- In v1, changesets are approved wherever the review screen is shown,
+  including inside the agent host. A separate approval page for risky
+  changesets (REVIEW.md finding 2) is deferred (chapter 16).
 
 ## What agents may and may not do
 

@@ -16,10 +16,11 @@ Two spikes inform it:
 - [Directus](spikes/directus/README.md): what a mature CMS with MCP added
   can and can't do, plus a gateway prototype in front of it.
 - [Own storage](spikes/own-storage/README.md): the changeset rules in
-  Postgres, with 10 passing tests.
+  Postgres and the three main screens, with 12 passing tests.
 
 See the [adversarial review](REVIEW.md) before relying on chapters 4–7.
-Findings 1 and 2 (identity and out-of-band approval) are still open.
+Findings 1 and 2 (identity and out-of-band approval) are deferred past v1
+so the user experience can be tested first (chapter 16).
 
 ## Table of contents
 

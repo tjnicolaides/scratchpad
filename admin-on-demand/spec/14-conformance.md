@@ -42,8 +42,9 @@ Run against any contract-layer implementation, in any language:
 - Each documented error code is returned for its case.
 - Identity is passed through: the audit row for a call names the right
   principal and acting-for.
-- The contract layer cannot approve on its own: with no verified person
-  token, `approve` fails even if the layer is asked to.
+- An agent principal cannot approve, even when it acts for an editor.
+  (The stronger test, that the contract layer itself cannot approve
+  without a verified person token, is deferred: chapter 16.)
 
 ## 3. UI determinism tests
 

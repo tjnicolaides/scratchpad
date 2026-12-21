@@ -56,10 +56,10 @@ commit;
 
 RLS policies and `api.*` functions read these settings through helper
 functions (`cms.principal()`, `cms.acting_for()`, `cms.has_role(role,
-content_type)`). The contract layer's own database login can do nothing
-except assume `cms_caller`, so a compromised contract layer still cannot
-approve on its own: approval requires a principal holding `editor`, set
-from a verified token.
+content_type)`). Approval requires a principal holding `editor`. In v1
+the contract layer sets that principal from the signed-in person;
+stopping a compromised contract layer from approving on its own is
+deferred (chapter 16).
 
 ## Rules
 
@@ -76,9 +76,9 @@ from a verified token.
   required role. A changeset with schema changes also needs
   `schema_admin`. An agent principal is rejected even if it acts for an
   editor.
-- Approval tokens are bound to the person's session, not the agent's. An
-  agent host passes the person's click through the UI (an MCP Apps
-  callback), not a credential the agent holds.
+- Later: approval tokens bound to the person's session, so an agent host
+  passes the person's click through the UI instead of a credential the
+  agent holds. Deferred past v1 (chapter 16).
 - Every function call writes an audit row: principal, acting-for, tool,
   arguments hash, prompt summary, schema version, timestamp.
 
@@ -88,4 +88,5 @@ The spike signs people in as Postgres roles, which keeps every rule in the
 database but doesn't scale to real users. A product needs app users mapped
 to roles from a pooled connection, without giving the contract layer the
 right to approve on its own. This is [REVIEW.md](../REVIEW.md) finding 1,
-and it is still open.
+deferred past v1 (chapter 16). v1 trusts the contract layer to set
+`cms.principal()` from its own login.

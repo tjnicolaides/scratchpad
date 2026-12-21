@@ -53,7 +53,7 @@ and applied in 13 ms.
   agent's claim. The flags still check every row individually (unsure, not
   in source text, overwrites a value), but a wrong rule could hide a bad row
   inside a big group. Checking each row against a declared rule in the
-  database is open question 10 in the spec.
+  database is open question 8 in the spec.
 - **Leaving changes out has knock-on effects.** The editor left the 24
   flagged changes out, so the agent's second pass had to propose them
   again. That's correct, but the agent has to read the results to know what
