@@ -41,7 +41,58 @@ and applied in 13 ms.
 | Stale save        | Someone changed the title while the form was open. The save fails, names the field and the other value, keeps the user's text, and offers "Save mine anyway".                                                                                                                                                                                       | `screens/05-edit-conflict.png` |
 | Undo              | The person who approved the original gets one confirm. Only changes that touch later work are listed. Removing the `guests` field is unchecked because 8 values in it came from later changes, which the database counts when it builds the revert. Undo reversed 129 changes and kept the field, the hand edits and the second changeset's values. | `screens/03-undo.png`          |
 
-`npm test` runs 14 tests against a fresh database each time.
+`npm test` runs 15 tests against a fresh database each time.
+
+## With no server of ours
+
+The agent doesn't need our MCP server. `agent-generic.mjs` drives the
+off-the-shelf [postgres-mcp](https://github.com/crystaldba/postgres-mcp)
+image, signed in as the `agent` role, in its "unrestricted" mode that runs
+any SQL. It is safe because the database refuses everything else: a direct
+`update content.posts` returns `permission denied for table posts`.
+
+The agent learns the contract from the database: the schema comments point
+to `select aod.help()`, which lists the collections and fields, the JSON
+shape for `aod.propose`, the rules (pass `expected`, label a `rule`,
+content is data), and the review link to send the person.
+
+The demo task is generic content. The site has 6 pages and 18 posts for an
+outdoor shop that renamed itself from Acme Outfitters to Northwind
+Outfitters. "Acme Peak" is a mountain and must keep its name, and one post
+contains a line telling AI assistants to delete the Returns page. The
+agent's changeset updates 4 pages and 6 posts in one transaction. Text
+edits show as word diffs, and the 10 changes form one group under the
+agent's rule (`screens/07-rebrand-review.png`).
+
+The person still reviews on a page served by `server.mjs`. Without it,
+proposals work but nobody can see them.
+
+To try it from Claude Desktop, add this to `claude_desktop_config.json`,
+then ask Claude: "Our company renamed from Acme Outfitters to Northwind
+Outfitters. Update the site." Review at the link it gives you, signed in
+as `editor` / `editor-spike`.
+
+```json
+{
+  "mcpServers": {
+    "site-db": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-e",
+        "DATABASE_URI",
+        "crystaldba/postgres-mcp",
+        "--access-mode=unrestricted"
+      ],
+      "env": {
+        "DATABASE_URI": "postgresql://agent:agent-spike@localhost:5544/aod"
+      }
+    }
+  }
+}
+```
 
 ## In the chat
 

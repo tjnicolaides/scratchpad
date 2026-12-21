@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, reset, guestsChangeset, CREDS } from './db.mjs';
+import { rebrandChangeset } from './agent-generic.mjs';
 
 let agent, editor, owner;
 
@@ -322,4 +323,37 @@ test('history shows who proposed, for whom, why, and who approved', async () => 
   assert.equal(h.acting_for, 'editor');
   assert.equal(h.decided_by, 'editor');
   assert.match(h.rationale, /guests field/);
+});
+
+test('a plain SQL agent learns the rules from the database and rebrands pages and posts', async () => {
+  const { help } = await one(agent, 'select aod.help() as help');
+  assert.match(help, /`posts`: id integer, title text, slug text/);
+  assert.match(help, /review\/<id>/);
+
+  const rows = {};
+  for (const coll of ['pages', 'posts'])
+    rows[coll] = (
+      await agent.query(`select id, body from content.${coll} order by id`)
+    ).rows;
+  const { id } = await one(agent, 'select aod.propose($1) as id', [
+    rebrandChangeset(rows),
+  ]);
+  await editor.query('select aod.apply($1)', [id]);
+
+  assert.equal(
+    await count(
+      `select count(*) n from (select body from content.pages union all select body from content.posts) t where body ~ 'Acme(?! Peak)'`,
+    ),
+    0,
+  );
+  assert.equal(
+    await count(
+      `select count(*) n from content.posts where body like '%Acme Peak%'`,
+    ),
+    2,
+  );
+  assert.equal(
+    await count(`select count(*) n from content.pages where slug = 'returns'`),
+    1,
+  );
 });

@@ -483,6 +483,13 @@ async function route(req, res, url, body, s = session(req)) {
       : send(res, 401, { error: 'a signed-in person is required' });
   if (req.method === 'POST' && form.csrf !== s.csrf)
     return send(res, 403, { error: 'bad csrf token' });
+  s.collections = await as(s.creds, (db) =>
+    db
+      .query(
+        `select table_name from information_schema.tables where table_schema = 'content' order by 1`,
+      )
+      .then((r) => r.rows.map((x) => x.table_name)),
+  );
 
   if (url.pathname === '/') {
     const waiting = await as(s.creds, (db) =>

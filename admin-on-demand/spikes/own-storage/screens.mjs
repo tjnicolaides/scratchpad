@@ -25,6 +25,42 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const label = (name) =>
   name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, ' ');
 const nameOf = (cur, c) => cur?.title ?? cur?.name ?? `#${c.item}`;
+const SOURCE_FIELDS = ['description', 'body'];
+const sourceField = (cur) => SOURCE_FIELDS.find((f) => cur?.[f]);
+const diffable = (a, b) =>
+  typeof a === 'string' &&
+  typeof b === 'string' &&
+  Math.max(a.length, b.length) > 40;
+
+function wordDiff(a, b) {
+  const x = a.split(/(\s+)/);
+  const y = b.split(/(\s+)/);
+  const lcs = Array.from(
+    { length: x.length + 1 },
+    () => new Int32Array(y.length + 1),
+  );
+  for (let i = x.length - 1; i >= 0; i--)
+    for (let j = y.length - 1; j >= 0; j--)
+      lcs[i][j] =
+        x[i] === y[j]
+          ? lcs[i + 1][j + 1] + 1
+          : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  let out = '';
+  let i = 0;
+  let j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) {
+      out += esc(x[i++]);
+      j++;
+    } else if (
+      i < x.length &&
+      (j === y.length || lcs[i + 1][j] >= lcs[i][j + 1])
+    )
+      out += `<del>${esc(x[i++])}</del>`;
+    else out += `<ins>${esc(y[j++])}</ins>`;
+  }
+  return out;
+}
 const TYPE_WORDS = {
   'text[]': 'a list of names or words',
   text: 'text',
@@ -46,6 +82,7 @@ button{font:inherit;padding:6px 14px;border-radius:5px;border:1px solid #444;bac
 label.f{display:block;font-weight:600;margin:14px 0 4px}input[type=text],input[type=date],input[type=number],textarea{font:inherit;width:100%;max-width:640px;padding:6px;border:1px solid #bbb;border-radius:4px}
 .hint{color:#666;font-size:12px;margin-top:2px}.side{background:#f6f6f6;border-radius:6px;padding:10px 12px}.cols{display:grid;grid-template-columns:1fr 320px;gap:24px}
 .fieldpreview{border:1px dashed #aaa;border-radius:6px;padding:8px 10px;max-width:420px;margin-top:6px;background:#fafafa}
+del{background:#fdd;color:#922}ins{background:#d6f5df;text-decoration:none;font-weight:600}
 </style>`;
 
 const GROUP_SCRIPT = `<script>
@@ -58,7 +95,7 @@ document.querySelectorAll('.gbox').forEach(g=>{
 
 export function layout(s, title, body) {
   return `<!doctype html><meta charset=utf-8><title>${esc(title)}</title>${STYLE}
-<nav><a href="/">Waiting for review</a><a href="/entries/episodes">Episodes</a><a href="/entries/people">People</a><span class=me>Signed in as ${esc(s.creds.user)}</span></nav>
+<nav><a href="/">Waiting for review</a>${(s.collections ?? []).map((c) => `<a href="/entries/${esc(c)}">${esc(label(c))}</a>`).join('')}<span class=me>Signed in as ${esc(s.creds.user)}</span></nav>
 <main>${body}</main>`;
 }
 
@@ -102,17 +139,20 @@ function flags(c, cur, isRevert) {
   if (
     !isRevert &&
     c.kind === 'update' &&
-    Object.values(c.base ?? {}).some((v) => !isEmpty(v))
+    Object.entries(c.base ?? {}).some(
+      ([k, v]) => !isEmpty(v) && !diffable(v, c.patch[k]),
+    )
   )
     out.push('overwrites a value');
   if (c.confidence !== null && c.confidence < LOW_CONFIDENCE)
     out.push('agent says unsure');
   if (c.note) out.push(c.note);
-  if (c.kind === 'update' && cur.description) {
+  const src = sourceField(cur);
+  if (c.kind === 'update' && src && !(src in c.patch)) {
     const words = Object.values(c.patch)
       .flat()
       .filter((v) => typeof v === 'string');
-    if (words.some((w) => !cur.description.includes(w)))
+    if (words.some((w) => !cur[src].includes(w)))
       out.push('not found in source text');
   }
   return out;
@@ -137,26 +177,29 @@ function changeRow({ c, cur, f }, open, cls = '') {
       : c.kind === 'delete'
         ? `Delete <b>${esc(nameOf(cur, c))}</b>`
         : `<a href="/entries/${esc(c.collection)}/${esc(c.item)}">${esc(nameOf(cur, c))}</a>`;
+  const prefix = (k) => (keys.length > 1 ? esc(label(k)) + ': ' : '');
+  const diffed = (k) => c.kind === 'update' && diffable(cur?.[k], c.patch[k]);
   const from =
     c.kind === 'update'
       ? keys
-          .map(
-            (k) =>
-              `${keys.length > 1 ? esc(label(k)) + ': ' : ''}${show(cur?.[k])}`,
-          )
+          .filter((k) => !diffed(k))
+          .map((k) => `${prefix(k)}${show(cur?.[k])}`)
           .join('<br>')
       : '';
   const to =
     c.kind === 'delete'
       ? ''
       : keys
-          .map(
-            (k) =>
-              `${keys.length > 1 ? esc(label(k)) + ': ' : ''}<b>${show(c.patch[k])}</b>`,
+          .map((k) =>
+            diffed(k)
+              ? `${prefix(k)}${wordDiff(cur[k], c.patch[k])}`
+              : `${prefix(k)}<b>${show(c.patch[k])}</b>`,
           )
           .join('<br>');
+  const src = sourceField(cur);
+  const source = src && !(src in c.patch) ? cur[src] : '';
   return `<tr class="${f.length ? 'flag' : ''}"><td><input type=checkbox name=c value=${c.id} class="${cls}" ${!f.length && open ? 'checked' : ''} ${open ? '' : 'disabled'}></td>
-<td>${what}</td><td class=src>${esc(cur?.description ?? '')}</td><td>${from}</td><td>${to}</td>
+<td>${what}</td><td class=src>${esc(source)}</td><td>${from}</td><td>${to}</td>
 <td>${f.map((x) => `<span class=tag>${esc(x)}</span>`).join('')}</td><td>${esc(c.result ?? '')}</td></tr>`;
 }
 
@@ -259,7 +302,7 @@ ${needsEntries.length ? `<table>${HEAD}${needsEntries.map((r) => changeRow(r, tr
 
 export function entryList(s, coll, columns, rows) {
   const cols = columns
-    .filter((c) => !['rev', 'description'].includes(c.column_name))
+    .filter((c) => !['rev', ...SOURCE_FIELDS].includes(c.column_name))
     .slice(0, 6);
   return layout(
     s,
@@ -284,8 +327,8 @@ function input(col, value) {
     return `<input type=number name="${n}" value="${esc(value ?? '')}">`;
   if (col.data_type === 'boolean')
     return `<input type=checkbox name="${n}" ${value ? 'checked' : ''}>`;
-  if (col.column_name === 'description')
-    return `<textarea name="${n}" rows=4>${esc(value ?? '')}</textarea>`;
+  if (SOURCE_FIELDS.includes(col.column_name))
+    return `<textarea name="${n}" rows=5>${esc(value ?? '')}</textarea>`;
   return `<input type=text name="${n}" value="${esc(value ?? '')}">`;
 }
 
@@ -355,9 +398,10 @@ ${editable(columns)
             .map(
               (h) =>
                 `<p>${Object.keys(h.patch)
-                  .map(
-                    (k) =>
-                      `${esc(label(k))}: ${show(h.base?.[k])} → <b>${show(h.patch[k])}</b>`,
+                  .map((k) =>
+                    diffable(h.base?.[k], h.patch[k])
+                      ? `${esc(label(k))}: ${wordDiff(h.base[k], h.patch[k])}`
+                      : `${esc(label(k))}: ${show(h.base?.[k])} → <b>${show(h.patch[k])}</b>`,
                   )
                   .join(
                     '<br>',

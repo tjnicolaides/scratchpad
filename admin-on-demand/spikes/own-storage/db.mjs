@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import pg from 'pg';
 import { episode } from '../directus/setup.mjs';
 import { extractGuests } from '../directus/agent-fill-guests.mjs';
+import { pages, posts } from './site.mjs';
 
 const HOST = { host: 'localhost', port: 5544, database: 'aod' };
 export const CREDS = {
@@ -26,6 +27,16 @@ export async function reset() {
     `insert into content.episodes (title, air_date, description, status)
      select title, air_date, description, status from jsonb_populate_recordset(null::content.episodes, $1)`,
     [JSON.stringify(rows)],
+  );
+  for (const [table, rows] of Object.entries({ pages, posts })) {
+    const cols = Object.keys(rows[0]).join(', ');
+    await owner.query(
+      `insert into content.${table} (${cols}) select ${cols} from jsonb_populate_recordset(null::content.${table}, $1)`,
+      [JSON.stringify(rows)],
+    );
+  }
+  await owner.query(
+    `alter database aod set aod.review_url = 'http://localhost:${process.env.PORT ?? 8788}/review/'`,
   );
   await owner.end();
 }

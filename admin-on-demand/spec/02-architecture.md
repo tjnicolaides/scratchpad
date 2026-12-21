@@ -46,6 +46,13 @@ A thin, stateless service. It MUST NOT contain business rules. Its jobs:
 Any language may implement it. The conformance suite (chapter 14) decides
 whether an implementation is correct.
 
+The contract layer is optional for agents. Because every rule is in the
+database, an agent can connect with a generic Postgres MCP server as the
+agent role, read the contract from `api.help()`, and propose changes with
+plain SQL. The [own-storage spike](../spikes/own-storage/README.md) does this
+with an off-the-shelf server. What the agent loses is the in-chat screens:
+the person reviews on a page something else must serve.
+
 ### Clients
 
 - **Agent hosts** (Claude, ChatGPT, VS Code, Goose) call MCP tools and
