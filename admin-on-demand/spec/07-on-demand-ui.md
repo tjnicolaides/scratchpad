@@ -8,6 +8,12 @@ code. They pick a **task template** and parameters; the contract layer
 compiles that into a **UI spec**, a JSON document made only of components
 from a fixed vocabulary; a **renderer** draws it.
 
+The [own-storage spike](../spikes/own-storage/README.md#screens-the-agent-composes)
+tests a smaller version: the agent writes a spec with one of four view
+types (table, board, calendar, triage) over one collection, every edit
+saves as one changeset by the person, and the person can keep a screen in
+their menu to reopen it without an agent.
+
 ```
 request ──agent picks──▶ task template + params
                           │  (deterministic compile, chapter 8)

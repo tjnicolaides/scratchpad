@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { connect, CREDS } from './db.mjs';
 import * as screens from './screens.mjs';
+import * as views from './views.mjs';
 
 const PORT = Number(process.env.PORT ?? 8788);
 // Approval hardening is deferred (spec chapter 16): the server trusts that
@@ -16,8 +17,10 @@ const sessions = new Map();
 const appSessions = new Map();
 const APP_URI = 'ui://aod/admin.html';
 const APP_MIME = 'text/html;profile=mcp-app';
+const file = (name) =>
+  fs.readFileSync(new URL(`./${name}`, import.meta.url), 'utf8');
 const appHtml = () =>
-  fs.readFileSync(new URL('./app.html', import.meta.url), 'utf8');
+  file('app.html').replace('/* view.js */', () => file('view.js'));
 
 const newSession = (creds) => ({
   creds,
@@ -109,6 +112,58 @@ const tools = {
     run: async (db, { collection, id }) => ({
       path: `/entries/${collection}${id ? `/${id}` : ''}`,
     }),
+  },
+  show_screen: {
+    description: `Compose a screen for the task the person is doing, and show it to them. Prefer this to describing content in text when they will look through, sort, schedule, tag or edit several entries. Every edit they make on it is saved as one changeset by them; you never write through it.
+Pass either \`id\` to reopen a saved screen (see list_screens), or a new spec:
+- title: what the screen is for, e.g. "Plan January's posts"
+- collection, plus optional filter ({field: value or [values] or null}), order (a field), label (the field to show as each card's name), show (other fields to show on cards)
+- view, one of: ${Object.entries(views.VIEW_TYPES)
+      .map(([k, v]) => `${k} (${v})`)
+      .join('; ')}
+- suggest: optional {entry id: value} with your proposed values for view.field; on a triage screen the person accepts each with Enter.
+Examples: {"title":"Plan January's posts","collection":"posts","filter":{"status":["draft","review"]},"show":["status","author"],"view":{"type":"calendar","field":"published_on","month":"2027-01"}}
+{"title":"Tag posts","collection":"posts","show":["body"],"view":{"type":"triage","field":"tags","options":["gear","trips","shop news","how-to"],"multi":true},"suggest":{"1":["gear"]}}`,
+    input: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        title: { type: 'string' },
+        collection: { type: 'string' },
+        filter: { type: 'object' },
+        order: { type: 'string' },
+        label: { type: 'string' },
+        show: { type: 'array', items: { type: 'string' } },
+        view: { type: 'object' },
+        suggest: { type: 'object' },
+      },
+    },
+    ui: true,
+    run: async (db, { id, title, ...spec }) => {
+      if (id) return { screen: id, path: `/s/${id}` };
+      if (!title) throw new Error('title is required');
+      const checked = await views.validate(db, spec);
+      const { rows } = await db.query(
+        'insert into aod.screens (title, spec) values ($1, $2) returning id',
+        [title, checked],
+      );
+      return {
+        screen: rows[0].id,
+        path: `/s/${rows[0].id}`,
+        note: 'The screen is shown to the person. Their edits are saved by them as a changeset; you will be told what they saved.',
+      };
+    },
+  },
+  list_screens: {
+    description:
+      'Screens the person kept in their menu. Reopen one with show_screen and its id.',
+    input: { type: 'object', properties: {} },
+    run: (db) =>
+      db
+        .query(
+          'select id, title, spec from aod.screens where saved order by title',
+        )
+        .then((r) => r.rows),
   },
   screen: {
     description: 'Used by the admin screen to load and submit pages.',
@@ -245,8 +300,17 @@ async function screenRequest(token, { method, path, form = [] }) {
       route({ method: 'GET', headers: {} }, r, url, '', s),
     );
   }
-  if (typeof res.body !== 'string')
-    throw new Error(res.body?.error ?? `status ${res.status}`);
+  if (typeof res.body !== 'string') {
+    if (res.status >= 400)
+      throw new Error(res.body?.error ?? `status ${res.status}`);
+    return {
+      path,
+      json: res.body,
+      context:
+        res.body.saved &&
+        `${s.creds.user} saved ${res.body.saved} change(s) on a screen: changeset ${res.body.changeset}`,
+    };
+  }
   const id = /^\/review\/(cs_[a-f0-9]+)/.exec(path)?.[1];
   const context =
     method === 'POST' && id
@@ -477,19 +541,54 @@ async function route(req, res, url, body, s = session(req)) {
     });
   }
 
+  if (url.pathname === '/view.js')
+    return send(res, 200, file('view.js'), {
+      'content-type': 'text/javascript',
+    });
+
   if (!s)
     return req.method === 'GET'
       ? send(res, 200, loginPage(url.pathname + url.search))
       : send(res, 401, { error: 'a signed-in person is required' });
   if (req.method === 'POST' && form.csrf !== s.csrf)
     return send(res, 403, { error: 'bad csrf token' });
-  s.collections = await as(s.creds, (db) =>
-    db
-      .query(
+  await as(s.creds, async (db) => {
+    s.collections = (
+      await db.query(
         `select table_name from information_schema.tables where table_schema = 'content' order by 1`,
       )
-      .then((r) => r.rows.map((x) => x.table_name)),
-  );
+    ).rows.map((x) => x.table_name);
+    s.screens = (
+      await db.query(
+        'select id, title from aod.screens where saved order by title',
+      )
+    ).rows;
+  });
+
+  let m = /^\/s\/(sc_[a-f0-9]+)(\/(save|keep))?$/.exec(url.pathname);
+  if (m) {
+    const id = m[1];
+    return as(s.creds, async (db) => {
+      const sc = (
+        await db.query('select * from aod.screens where id = $1', [id])
+      ).rows[0];
+      if (!sc) throw Object.assign(new Error('not found'), { status: 404 });
+      if (m[3] === 'keep') {
+        await db.query('update aod.screens set saved = true where id = $1', [
+          id,
+        ]);
+        return redirect(res, `/s/${id}`);
+      }
+      if (m[3] === 'save')
+        return send(
+          res,
+          200,
+          await views.save(db, sc, s.creds.user, JSON.parse(form.json)),
+        );
+      const data = await views.load(db, sc.spec);
+      return send(res, 200, screens.screenPage(s, sc, data));
+    });
+  }
 
   if (url.pathname === '/') {
     const waiting = await as(s.creds, (db) =>
@@ -503,7 +602,7 @@ async function route(req, res, url, body, s = session(req)) {
     return send(res, 200, screens.inbox(s, waiting));
   }
 
-  let m = /^\/entries\/([a-z_]+)$/.exec(url.pathname);
+  m = /^\/entries\/([a-z_]+)$/.exec(url.pathname);
   if (m) {
     const html = await as(s.creds, async (db) =>
       screens.entryList(

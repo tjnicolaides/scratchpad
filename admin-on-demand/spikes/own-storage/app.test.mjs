@@ -79,3 +79,76 @@ test('a form post without the session token is refused', async () => {
   });
   assert.equal(page.isError, true);
 });
+
+test("an agent-composed screen saves the person's edits as one changeset", async () => {
+  await reset();
+  const bad = await call('show_screen', {
+    title: 'Bad',
+    collection: 'posts',
+    view: { type: 'calendar', field: 'title' },
+  });
+  assert.equal(bad.isError, true);
+
+  const made = await call('show_screen', {
+    title: 'Fix titles',
+    collection: 'posts',
+    filter: { status: ['draft', 'review'] },
+    view: { type: 'table', columns: ['title', 'status'], editable: ['title'] },
+  });
+  const path = made.structuredContent.path;
+  const page = await call('screen', { method: 'GET', path });
+  const data = JSON.parse(
+    /id=view-data>(.*?)<\/script>/s.exec(page.structuredContent.html)[1],
+  );
+  assert.equal(data.rows.length, 6);
+  const [a, b] = data.rows;
+  const save = (changes) =>
+    call('screen', {
+      method: 'POST',
+      path: `${path}/save`,
+      form: [
+        ['csrf', data.csrf],
+        ['json', JSON.stringify(changes)],
+      ],
+    });
+  const edit = (r, to) => ({
+    item: String(r.id),
+    field: 'title',
+    from: r.title,
+    to,
+  });
+
+  const refused = await save([
+    { item: String(a.id), field: 'status', from: a.status, to: 'published' },
+  ]);
+  assert.equal(refused.isError, true);
+
+  const owner = await connect(CREDS.owner);
+  const editor = await connect(CREDS.editor);
+  await editor.query(
+    `select aod.edit('posts', $1, '{"title": "Someone else"}', 'colleague', $2)`,
+    [String(b.id), { title: b.title }],
+  );
+  const clash = await save([edit(a, 'A, renamed'), edit(b, 'B, renamed')]);
+  assert.deepEqual(clash.structuredContent.json.conflict, [String(b.id)]);
+  assert.equal(clash.structuredContent.json.rows[0].title, 'Someone else');
+
+  const ok = await save([edit(a, 'A, renamed')]);
+  const cs = ok.structuredContent.json.changeset;
+  assert.match(ok.structuredContent.context, /saved 1 change/);
+  const { rows } = await owner.query(
+    'select status, proposed_by, decided_by from aod.changesets where id = $1',
+    [cs],
+  );
+  assert.deepEqual(rows[0], {
+    status: 'applied',
+    proposed_by: 'editor',
+    decided_by: 'editor',
+  });
+  assert.equal(
+    (await owner.query('select title from content.posts where id = $1', [a.id]))
+      .rows[0].title,
+    'A, renamed',
+  );
+  await Promise.all([owner.end(), editor.end()]);
+});

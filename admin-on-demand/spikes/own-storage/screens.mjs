@@ -83,6 +83,17 @@ label.f{display:block;font-weight:600;margin:14px 0 4px}input[type=text],input[t
 .hint{color:#666;font-size:12px;margin-top:2px}.side{background:#f6f6f6;border-radius:6px;padding:10px 12px}.cols{display:grid;grid-template-columns:1fr 320px;gap:24px}
 .fieldpreview{border:1px dashed #aaa;border-radius:6px;padding:8px 10px;max-width:420px;margin-top:6px;background:#fafafa}
 del{background:#fdd;color:#922}ins{background:#d6f5df;text-decoration:none;font-weight:600}
+nav a.saved{background:#3a3a3a;border-radius:4px;padding:0 8px}
+.screenhead{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.screenhead h2{margin:0 0 10px}.kept{color:#2a7;font-weight:600}
+.card{background:#fff;border:1px solid #ccc;border-radius:6px;padding:6px 8px;margin:0 0 6px;cursor:grab;font-size:13px}.card.dirty{border-color:#e8920c;box-shadow:0 0 0 2px #fde3b8}
+.card .sub{color:#666;font-size:12px}.drop{background:#f4f4f4;border-radius:6px;padding:6px;min-height:60px}.drop.over{background:#e6f0ff}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,1fr);gap:10px}.board h4{margin:0 0 6px;text-transform:capitalize}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal .day{min-height:90px}.cal .num{font-size:12px;color:#888}.cal .dow{font-size:12px;color:#888;text-align:center}
+.calwrap{display:grid;grid-template-columns:1fr 220px;gap:12px}.calbar{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.triage{max-width:640px}.triage .entry{border:1px solid #ccc;border-radius:8px;padding:14px 16px;margin:8px 0}.triage .entry:focus{outline:2px solid #4a7dff}
+.chip{display:inline-block;border:1px solid #999;border-radius:14px;padding:4px 10px;margin:4px 6px 4px 0;cursor:pointer;user-select:none}.chip.on{background:#222;color:#fff;border-color:#222}.chip .k{color:#999;font-size:11px;margin-right:4px}.chip.sug{border-style:dashed}
+.savebar{position:sticky;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 0;margin-top:12px;display:flex;gap:10px;align-items:center}
+td.dirty input{border-color:#e8920c;background:#fffaf0}
 </style>`;
 
 const GROUP_SCRIPT = `<script>
@@ -95,8 +106,30 @@ document.querySelectorAll('.gbox').forEach(g=>{
 
 export function layout(s, title, body) {
   return `<!doctype html><meta charset=utf-8><title>${esc(title)}</title>${STYLE}
-<nav><a href="/">Waiting for review</a>${(s.collections ?? []).map((c) => `<a href="/entries/${esc(c)}">${esc(label(c))}</a>`).join('')}<span class=me>Signed in as ${esc(s.creds.user)}</span></nav>
+<nav><a href="/">Waiting for review</a>${(s.collections ?? []).map((c) => `<a href="/entries/${esc(c)}">${esc(label(c))}</a>`).join('')}${(s.screens ?? []).map((sc) => `<a class=saved href="/s/${esc(sc.id)}">${esc(sc.title)}</a>`).join('')}<span class=me>Signed in as ${esc(s.creds.user)}</span></nav>
 <main>${body}</main>`;
+}
+
+// ---- screens composed by the agent (drawn by view.js) ----
+
+export function screenPage(s, sc, { rows, columns }) {
+  const data = JSON.stringify({
+    id: sc.id,
+    title: sc.title,
+    spec: sc.spec,
+    rows,
+    columns,
+    csrf: s.csrf,
+  }).replace(/</g, '\\u003c');
+  return layout(
+    s,
+    sc.title,
+    `<div class=screenhead><h2>${esc(sc.title)}</h2>
+<span class=muted>Made by ${esc(sc.created_by)} for this task. Edits here are saved as one changeset by you.</span>
+${sc.saved ? '<span class=kept>In your menu</span>' : `<form method=post action="/s/${esc(sc.id)}/keep"><input type=hidden name=csrf value="${s.csrf}"><button class=secondary>Keep in menu</button></form>`}</div>
+<div id=view></div><script type=application/json id=view-data>${data}</script>
+<script src=/view.js></script>`,
+  );
 }
 
 // ---- inbox ----

@@ -33,6 +33,12 @@
 <div id="bar"><button id="expand">Expand</button></div>
 <div id="root"><p class="loading">Loading…</p></div>
 <script>
+  window.AOD_APP = true;
+</script>
+<script>
+  /* view.js */
+</script>
+<script>
   const root = document.getElementById('root');
   const pending = new Map();
   let nextId = 1;
@@ -85,15 +91,42 @@
           .map((n) => n.outerHTML)
           .join(''),
       );
-      if (context)
-        rpc('ui/update-model-context', {
-          content: [{ type: 'text', text: context }],
-        }).catch(() => {});
+      const data = root.querySelector('#view-data');
+      if (data) drawScreen(JSON.parse(data.textContent));
+      tellModel(context);
     } catch (e) {
       alertBox(e.message);
     } finally {
       root.style.opacity = 1;
     }
+  }
+
+  function tellModel(text) {
+    if (text)
+      rpc('ui/update-model-context', {
+        content: [{ type: 'text', text }],
+      }).catch(() => {});
+  }
+
+  function drawScreen(data) {
+    renderView(root.querySelector('#view'), data, {
+      save: async (changes) => {
+        const r = await rpc('tools/call', {
+          name: 'screen',
+          arguments: {
+            method: 'POST',
+            path: `/s/${data.id}/save`,
+            form: [
+              ['csrf', data.csrf],
+              ['json', JSON.stringify(changes)],
+            ],
+          },
+        });
+        if (r.isError) throw new Error(r.content?.[0]?.text);
+        tellModel(r.structuredContent.context);
+        return r.structuredContent.json;
+      },
+    });
   }
 
   function alertBox(text) {

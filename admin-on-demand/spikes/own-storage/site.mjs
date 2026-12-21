@@ -118,6 +118,16 @@ const TOPICS = [
   ],
 ];
 
+const PUBLISHED = 12;
+const UPCOMING = [
+  ['2027-01-05', 'draft'],
+  ['2027-01-05', 'review'],
+  ['2027-01-07', 'draft'],
+  [null, 'draft'],
+  ['2027-01-28', 'review'],
+  [null, 'draft'],
+];
+
 export const posts = TOPICS.map(([title, body], i) => ({
   title,
   slug: title
@@ -125,9 +135,10 @@ export const posts = TOPICS.map(([title, body], i) => ({
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, ''),
   author: AUTHORS[i % AUTHORS.length],
-  published_on: new Date(Date.UTC(2026, 0, 6 + i * 7))
-    .toISOString()
-    .slice(0, 10),
+  published_on:
+    i < PUBLISHED
+      ? new Date(Date.UTC(2026, 8, 22 + i * 7)).toISOString().slice(0, 10)
+      : UPCOMING[i - PUBLISHED][0],
   body,
-  status: i === TOPICS.length - 1 ? 'draft' : 'published',
+  status: i < PUBLISHED ? 'published' : UPCOMING[i - PUBLISHED][1],
 }));

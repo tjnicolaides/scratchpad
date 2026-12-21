@@ -41,7 +41,7 @@ and applied in 13 ms.
 | Stale save        | Someone changed the title while the form was open. The save fails, names the field and the other value, keeps the user's text, and offers "Save mine anyway".                                                                                                                                                                                       | `screens/05-edit-conflict.png` |
 | Undo              | The person who approved the original gets one confirm. Only changes that touch later work are listed. Removing the `guests` field is unchecked because 8 values in it came from later changes, which the database counts when it builds the revert. Undo reversed 129 changes and kept the field, the hand edits and the second changeset's values. | `screens/03-undo.png`          |
 
-`npm test` runs 15 tests against a fresh database each time.
+`npm test` runs 16 tests against a fresh database each time.
 
 ## With no server of ours
 
@@ -115,6 +115,43 @@ all worked in the reference host from
 The server knows who the person is only because their agent's token is
 mapped to them. Any client holding that token can call `screen` and approve
 as that person. This is the approval hardening that spec chapter 16 defers.
+
+## Screens the agent composes
+
+`show_screen` lets the agent build a screen for the task in front of the
+person. The spec names a collection, a filter, and one of four view types:
+
+| View     | What the person does                                                                                                | Screenshot                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Calendar | Drags posts onto days, or off the calendar into "Not scheduled"                                                     | `screens/08-calendar.png`      |
+| Triage   | Sees one post at a time, presses 1–4 to toggle tags, Enter to accept and move on. Agent suggestions are preselected | `screens/09-triage.png`        |
+| Board    | Drags cards between status columns                                                                                  | `screens/10-board-in-chat.png` |
+| Table    | Edits the cells the spec marks editable                                                                             | `app.test.mjs`                 |
+
+- The agent only writes the spec (`views.mjs` checks every field it names
+  and builds the query). `view.js`, about 300 lines, draws it in the
+  browser and in the chat. No model is involved in drawing.
+- Edits collect in a save bar. Save makes one changeset, proposed and
+  applied by the person, with a link to undo it. The screen can only edit
+  the field its spec names, so an agent can't widen what a screen does.
+- If someone else changed an entry meanwhile, nothing is saved: their
+  version is shown, and the person's other edits stay pending. The calendar
+  run hit this when a colleague moved "Staff picks" first.
+- "Keep in menu" saves the screen. It then sits in the menu next to the
+  collections and reopens the same way, with no agent. A kept triage
+  screen opens at the first untagged post.
+- After a save, the chat view tells the model what was saved, so the agent
+  can carry on ("tag the rest the same way").
+
+What this run showed:
+
+- Planning January was four drags and one save. The same task in the
+  editing forms is four forms and four date fields.
+- Tagging 5 posts took 7 keys: Enter for each of four suggested posts,
+  one key to add a tag the agent missed, and two for a post with no
+  suggestion.
+- Suggestions need words, not styling: the first version marked them with
+  a dashed border that disappeared once the chip was selected.
 
 ## What it costs, and what the screens showed
 

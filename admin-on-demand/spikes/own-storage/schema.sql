@@ -52,6 +52,7 @@ create table content.posts (
   author text,
   published_on date,
   body text,
+  tags text[],
   status text not null default 'draft',
   rev int not null default 1
 );
@@ -287,6 +288,17 @@ create view aod.history as
   from aod.changes c join aod.changesets s on s.id = c.changeset_id
   where c.result = 'applied';
 
+-- Screens an agent composed for a task. Reading is free; every write a screen
+-- makes goes through a changeset, so a screen holds no rights of its own.
+create table aod.screens (
+  id text primary key default 'sc_' || substr(md5(random()::text), 1, 8),
+  title text not null,
+  spec jsonb not null,
+  created_by text not null default session_user,
+  created_at timestamptz not null default now(),
+  saved boolean not null default false
+);
+
 -- The contract, readable by any agent with a plain SQL connection: no MCP
 -- server of ours is needed to work with the content.
 create function aod.help() returns text language sql stable as $f$
@@ -361,5 +373,7 @@ grant select on all tables in schema content to aod_agent, aod_reviewer;
 grant select on all tables in schema aod to aod_agent, aod_reviewer;
 grant execute on function aod.propose(jsonb), aod.propose_revert(text), aod.help() to aod_agent, aod_reviewer;
 grant execute on function aod.apply(text, int[]), aod.reject(text), aod.edit(text, text, jsonb, text, jsonb) to aod_reviewer;
+grant insert on aod.screens to aod_agent, aod_reviewer;
+grant update (saved) on aod.screens to aod_reviewer;
 
 reset role;
