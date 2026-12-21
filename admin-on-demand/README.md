@@ -17,9 +17,10 @@ Two spikes inform it:
   can and can't do, plus a gateway prototype in front of it.
 - [Own storage](spikes/own-storage/README.md): the changeset rules in
   Postgres and the three main screens, in a browser and inside the chat
-  as MCP Apps, with 16 passing tests. Agents can work through a generic
+  as MCP Apps, with 19 passing tests. Agents can work through a generic
   Postgres MCP server with no server of ours, and can compose task screens
-  (calendar, board, triage, table) that people keep in their menu.
+  (calendar, board, triage, table) that people keep in their menu. A demo
+  shop site renders the published pages, posts and products live.
 
 See the [adversarial review](REVIEW.md) before relying on chapters 4–7.
 Findings 1 and 2 (identity and out-of-band approval) are deferred past v1

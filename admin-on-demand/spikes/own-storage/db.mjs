@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import pg from 'pg';
 import { episode } from '../directus/setup.mjs';
 import { extractGuests } from '../directus/agent-fill-guests.mjs';
-import { pages, posts } from './site.mjs';
+import { pages, posts, products } from './site.mjs';
 
 const HOST = { host: 'localhost', port: 5544, database: 'aod' };
 export const CREDS = {
   owner: { user: 'postgres', password: 'postgres' },
   agent: { user: 'agent', password: 'agent-spike' },
   editor: { user: 'editor', password: 'editor-spike' },
+  site: { user: 'site', password: 'site-spike' },
 };
 
 export async function connect(creds) {
@@ -28,7 +29,7 @@ export async function reset() {
      select title, air_date, description, status from jsonb_populate_recordset(null::content.episodes, $1)`,
     [JSON.stringify(rows)],
   );
-  for (const [table, rows] of Object.entries({ pages, posts })) {
+  for (const [table, rows] of Object.entries({ pages, posts, products })) {
     const cols = Object.keys(rows[0]).join(', ');
     await owner.query(
       `insert into content.${table} (${cols}) select ${cols} from jsonb_populate_recordset(null::content.${table}, $1)`,

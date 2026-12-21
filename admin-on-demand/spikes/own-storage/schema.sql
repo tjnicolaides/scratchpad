@@ -13,6 +13,9 @@ begin
   if not exists (select from pg_roles where rolname = 'editor') then
     create role editor login password 'editor-spike' in role aod_reviewer;
   end if;
+  if not exists (select from pg_roles where rolname = 'site') then
+    create role site login password 'site-spike';
+  end if;
 end $$;
 
 drop schema if exists content cascade;
@@ -53,6 +56,18 @@ create table content.posts (
   published_on date,
   body text,
   tags text[],
+  status text not null default 'draft',
+  rev int not null default 1
+);
+
+create table content.products (
+  id serial primary key,
+  name text not null,
+  slug text not null unique,
+  category text,
+  price int,
+  in_stock boolean not null default true,
+  description text,
   status text not null default 'draft',
   rev int not null default 1
 );
@@ -375,5 +390,7 @@ grant execute on function aod.propose(jsonb), aod.propose_revert(text), aod.help
 grant execute on function aod.apply(text, int[]), aod.reject(text), aod.edit(text, text, jsonb, text, jsonb) to aod_reviewer;
 grant insert on aod.screens to aod_agent, aod_reviewer;
 grant update (saved) on aod.screens to aod_reviewer;
+grant usage on schema content to site;
+grant select on all tables in schema content to site;
 
 reset role;

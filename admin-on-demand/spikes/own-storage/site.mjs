@@ -41,6 +41,102 @@ export const pages = [
   },
 ];
 
+const slugify = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+
+// Gaps on purpose (no category, no description, a draft) so there is work to do.
+export const products = [
+  [
+    'Ridgeline 2 tent',
+    'Tents',
+    389,
+    true,
+    'A two-person, three-season tent at 1.6 kg. Two doors, two porches, pitches fly-first in the rain.',
+  ],
+  [
+    'Basecamp 4 tent',
+    'Tents',
+    529,
+    false,
+    'Room for four and their packs. Stands up to a full gale on the Acme Peak plateau.',
+  ],
+  [
+    'Trailhead 28 pack',
+    'Packs',
+    129,
+    true,
+    'A day pack with a rain cover, hip-belt pockets and a sleeve for a 3 litre bladder.',
+  ],
+  [
+    'Hutto 45 pack',
+    'Packs',
+    219,
+    true,
+    'Carries a weekend in the huts. Adjustable back length, side zip into the main bag.',
+  ],
+  [
+    'Merino base layer',
+    'Layers',
+    79,
+    true,
+    '200 gsm merino wool. Warm when damp, and it does not smell after three days.',
+  ],
+  ['Grid fleece', 'Layers', 99, true, null],
+  [
+    'Stormshell jacket',
+    'Layers',
+    279,
+    true,
+    'Three-layer waterproof shell. Passed an hour on our shower rig without a drip.',
+  ],
+  [
+    'Scree mid boot',
+    'Footwear',
+    189,
+    true,
+    'Leather upper, waterproof liner and a stiff sole for loose ground.',
+  ],
+  [
+    'Camp slipper',
+    null,
+    39,
+    true,
+    'Insulated slippers for the hut. Packs flat.',
+  ],
+  [
+    'Beacon 300 headlamp',
+    'Lighting',
+    59,
+    true,
+    '300 lumens, a red mode, and three AAA batteries that last a weekend.',
+  ],
+  [
+    'Refill gas bottle',
+    null,
+    34,
+    false,
+    'A refillable fuel bottle that replaces single-use canisters.',
+  ],
+  [
+    'Kids rain suit',
+    'Layers',
+    69,
+    true,
+    'Jacket and trousers in one bag. Sizes 4 to 12.',
+  ],
+].map(([name, category, price, in_stock, description], i) => ({
+  name,
+  slug: slugify(name),
+  category,
+  price,
+  in_stock,
+  description,
+  status: i === 11 ? 'draft' : 'published',
+}));
+
 const AUTHORS = ['Maya Lindqvist', 'Tom Okafor', 'Priya Shah', 'Dana Ortiz'];
 
 const TOPICS = [
@@ -130,10 +226,7 @@ const UPCOMING = [
 
 export const posts = TOPICS.map(([title, body], i) => ({
   title,
-  slug: title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, ''),
+  slug: slugify(title),
   author: AUTHORS[i % AUTHORS.length],
   published_on:
     i < PUBLISHED

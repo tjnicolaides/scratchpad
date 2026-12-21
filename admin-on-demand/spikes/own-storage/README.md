@@ -16,6 +16,7 @@ privilege of its own, and connects to Postgres as whoever is acting.
 | --------------------- | --------------------------------------------------------------------------------------------------------- |
 | `agent`               | Read content, propose changesets, propose reverts                                                         |
 | `editor` (a reviewer) | Everything above, plus apply or reject changesets and make direct edits, which are recorded as changesets |
+| `site`                | Read content, for the public site                                                                         |
 | Anyone                | No `insert`, `update`, `delete` or `alter` on content tables. Only the functions' owner writes.           |
 
 ## Results
@@ -41,7 +42,7 @@ and applied in 13 ms.
 | Stale save        | Someone changed the title while the form was open. The save fails, names the field and the other value, keeps the user's text, and offers "Save mine anyway".                                                                                                                                                                                       | `screens/05-edit-conflict.png` |
 | Undo              | The person who approved the original gets one confirm. Only changes that touch later work are listed. Removing the `guests` field is unchecked because 8 values in it came from later changes, which the database counts when it builds the revert. Undo reversed 129 changes and kept the field, the hand edits and the second changeset's values. | `screens/03-undo.png`          |
 
-`npm test` runs 16 tests against a fresh database each time.
+`npm test` runs 19 tests against a fresh database each time.
 
 ## With no server of ours
 
@@ -153,6 +154,31 @@ What this run showed:
 - Suggestions need words, not styling: the first version marked them with
   a dashed border that disappeared once the chip was selected.
 
+## The demo site
+
+`public-site.mjs` is the shop's public site on http://localhost:8790. It
+reads pages, posts and `products` (the custom type) live from Postgres as
+the read-only `site` role, and shows only what's published. A changeset
+applied in Claude shows up on the next page load, so an editing session in
+the chat can be checked against the real site.
+
+| Path                         | Shows                                             |
+| ---------------------------- | ------------------------------------------------- |
+| `/`                          | Latest 3 posts, 3 products in stock               |
+| `/journal`, `/journal/:slug` | Published posts up to today, `?tag=` filters      |
+| `/gear`, `/gear/:slug`       | Published products by category, out-of-stock flag |
+| `/:slug`                     | Published pages, which also make the footer       |
+
+The seed data has work left in it for testing the editor experience:
+
+- The old "Acme Outfitters" name is still on pages and posts.
+- Two products have no category and show under "Other".
+- The Grid fleece has no description.
+- The kids' rain suit is a draft.
+- Six posts are unscheduled or still in review.
+
+Screenshots: `screens/11-site-home.png`, `screens/12-site-gear.png`.
+
 ## What it costs, and what the screens showed
 
 - **The flags missed the prompt injection.** Episode 42's description tells
@@ -201,6 +227,10 @@ node db.mjs
 
 ```bash
 node server.mjs
+```
+
+```bash
+npm run site
 ```
 
 ```bash
